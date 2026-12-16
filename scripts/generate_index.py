@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 import hashlib
-import html
 import json
 import os
 from pathlib import Path
@@ -118,24 +117,21 @@ def cleanup_orphaned_thumbs(valid_keys: set[str]) -> None:
                 pass
 
 
-def collect_entries(
+def collect_images(
     current: Path,
     depth: int,
     old_manifest: dict[str, str],
     new_manifest: dict[str, str],
-):
+) -> list[dict]:
     if depth > MAX_DEPTH:
-        return [], []
+        return []
     try:
         entries = list(os.scandir(current))
     except PermissionError:
-        return [], []
+        return []
 
     filtered = [e for e in entries if e.name not in IGNORE]
-    filtered.sort(key=lambda e: (not e.is_dir(), e.name.lower()))
-
     images = []
-    tree_nodes = []
 
     for entry in filtered:
         rel_path = Path(entry.path)
@@ -144,28 +140,15 @@ def collect_entries(
         name = entry.name
 
         if entry.is_dir():
-            children = (
-                collect_entries(rel_path, depth + 1, old_manifest, new_manifest)
-                if depth < MAX_DEPTH
-                else ([], [])
-            )
-            sub_imgs, sub_tree = children
-            images.extend(sub_imgs)
-            tree_nodes.append(
-                {
-                    "type": "dir",
-                    "name": name,
-                    "path": rel_key,
-                    "children": sub_tree,
-                }
-            )
+            if depth < MAX_DEPTH:
+                images.extend(
+                    collect_images(rel_path, depth + 1, old_manifest, new_manifest)
+                )
         else:
             ext = Path(name).suffix.lower()
-            stat = entry.stat()
-            folder = format_folder(rel_key)
-            is_image = ext in IMAGE_EXTS or ext in PASSTHROUGH_EXTS
-
-            if is_image:
+            if ext in IMAGE_EXTS or ext in PASSTHROUGH_EXTS:
+                stat = entry.stat()
+                folder = format_folder(rel_key)
                 thumb_target = THUMBS_DIR / rel_path
                 thumb_href = make_thumbnail(
                     rel_path, thumb_target, old_manifest, new_manifest
@@ -180,73 +163,22 @@ def collect_entries(
                     }
                 )
 
-            tree_nodes.append(
-                {
-                    "type": "file",
-                    "name": name,
-                    "path": rel_key,
-                    "href": rel_str,
-                    "folder": folder,
-                    "is_image": is_image,
-                }
-            )
-
-    return images, tree_nodes
-
-
-def render_tree_html(nodes: list[dict], is_root: bool = False) -> str:
-    parts = ['<ul class="tree-list">']
-    if is_root:
-        parts.append(
-            '<li class="tree-item">'
-            '<button type="button" class="tree-btn active" data-folder="ALL">'
-            '<span class="tree-icon">🗂️</span>'
-            '<span class="tree-label">All Files (.)</span>'
-            "</button></li>"
-        )
-
-    for node in nodes:
-        esc_name = html.escape(node["name"])
-        esc_path = html.escape(node["path"], quote=True)
-        if node["type"] == "dir":
-            child_html = render_tree_html(node["children"], is_root=False)
-            parts.append(
-                f'<li class="tree-item tree-dir">'
-                f'<div class="tree-row">'
-                f'<button type="button" class="tree-toggle" aria-label="Toggle folder">▾</button>'
-                f'<button type="button" class="tree-btn" data-folder="{esc_path}">'
-                f'<span class="tree-icon">📁</span>'
-                f'<span class="tree-label">{esc_name}/</span>'
-                f"</button></div>{child_html}</li>"
-            )
-        else:
-            esc_href = html.escape(node["href"], quote=True)
-            icon = "🖼️" if node["is_image"] else "📄"
-            extra_cls = " tree-img-file" if node["is_image"] else ""
-            parts.append(
-                f'<li class="tree-item tree-file{extra_cls}">'
-                f'<a class="tree-link" href="{esc_href}" data-img-href="{esc_href if node["is_image"] else ""}">'
-                f'<span class="tree-icon">{icon}</span>'
-                f'<span class="tree-label">{esc_name}</span>'
-                f"</a></li>"
-            )
-
-    parts.append("</ul>")
-    return "\n".join(parts)
+    return images
 
 
 old_manifest = load_manifest()
 new_manifest: dict[str, str] = {}
 
-images, tree_nodes = collect_entries(ROOT, 1, old_manifest, new_manifest)
+images = collect_images(ROOT, 1, old_manifest, new_manifest)
 cleanup_orphaned_thumbs(set(new_manifest.keys()))
 save_manifest(new_manifest)
 
-# Most recent first in the gallery
+# Most recent first
 images.sort(key=lambda item: item["mtime"], reverse=True)
 
-tree_html = render_tree_html(tree_nodes, is_root=True)
+folders = sorted({img["folder"] for img in images})
 images_json = json.dumps(images)
+folders_json = json.dumps(folders)
 
 page = f"""<!doctype html>
 <html lang="en">
@@ -327,18 +259,18 @@ page = f"""<!doctype html>
 
     .layout {{
       display: grid;
-      grid-template-columns: 280px minmax(0, 1fr);
+      grid-template-columns: 240px minmax(0, 1fr);
       min-height: calc(100vh - 61px);
     }}
 
     aside {{
       background: var(--sidebar-bg);
       border-right: 1px solid var(--border);
-      padding: 14px 10px;
-      overflow-y: auto;
+      padding: 16px 12px;
       position: sticky;
       top: 61px;
       max-height: calc(100vh - 61px);
+      overflow-y: auto;
     }}
 
     .sidebar-title {{
@@ -346,90 +278,55 @@ page = f"""<!doctype html>
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
-      padding: 0 8px 8px;
+      padding: 0 4px 10px;
       font-weight: 700;
     }}
 
-    .tree-list {{
-      list-style: none;
-      margin: 0;
-      padding-left: 0;
+    .folder-list {{
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }}
 
-    .tree-list .tree-list {{
-      padding-left: 14px;
-      border-left: 1px solid #262932;
-      margin-left: 8px;
-    }}
-
-    .tree-item {{
-      margin: 2px 0;
-    }}
-
-    .tree-row {{
+    .folder-btn {{
       display: flex;
       align-items: center;
-      gap: 2px;
-    }}
-
-    .tree-toggle {{
-      width: 20px;
-      height: 26px;
-      padding: 0;
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-size: 0.75rem;
-      cursor: pointer;
-      flex-shrink: 0;
-    }}
-
-    .tree-toggle:hover {{
-      color: var(--text);
-    }}
-
-    .tree-btn, .tree-link {{
-      flex: 1;
-      display: flex;
-      align-items: center;
-      gap: 6px;
+      justify-content: space-between;
+      gap: 8px;
       width: 100%;
-      padding: 5px 8px;
-      border: 1px solid transparent;
-      border-radius: 6px;
-      background: transparent;
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
       color: var(--text);
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       text-align: left;
-      text-decoration: none;
       cursor: pointer;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      transition: border-color 0.14s ease, background 0.14s ease;
     }}
 
-    .tree-btn:hover, .tree-link:hover {{
+    .folder-btn:hover {{
+      border-color: var(--accent);
       background: var(--surface-hover);
     }}
 
-    .tree-btn.active {{
-      background: rgba(27, 183, 110, 0.16);
+    .folder-btn.active {{
+      background: var(--accent);
+      color: #0b1410;
       border-color: var(--accent);
-      color: #6ee7b7;
-      font-weight: 600;
+      font-weight: 700;
     }}
 
-    .tree-label {{
+    .folder-name {{
       overflow: hidden;
       text-overflow: ellipsis;
+      white-space: nowrap;
     }}
 
-    .tree-dir.collapsed > .tree-list {{
-      display: none;
-    }}
-
-    .tree-dir.collapsed .tree-toggle {{
-      transform: rotate(-90deg);
+    .folder-count {{
+      font-size: 0.74rem;
+      opacity: 0.85;
+      flex-shrink: 0;
     }}
 
     main {{
@@ -586,9 +483,16 @@ page = f"""<!doctype html>
       }}
       aside {{
         position: static;
-        max-height: 260px;
+        max-height: none;
         border-right: none;
         border-bottom: 1px solid var(--border);
+      }}
+      .folder-list {{
+        flex-direction: row;
+        flex-wrap: wrap;
+      }}
+      .folder-btn {{
+        width: auto;
       }}
     }}
   </style>
@@ -598,15 +502,15 @@ page = f"""<!doctype html>
     <div class="brand">
       <span>Image Gallery</span>
       <span class="badge" id="count">{len(images)}</span>
-      <span class="current-path" id="current-folder">/ (all folders)</span>
+      <span class="current-path" id="current-folder">All Folders</span>
     </div>
     <input class="search" id="filter" type="search" placeholder="Filter by filename or folder...">
   </header>
 
   <div class="layout">
     <aside>
-      <div class="sidebar-title">Directory Tree</div>
-      {tree_html}
+      <div class="sidebar-title">Folders</div>
+      <div class="folder-list" id="folder-list"></div>
     </aside>
 
     <main>
@@ -634,8 +538,10 @@ page = f"""<!doctype html>
 
   <script>
     const IMAGES = {images_json};
+    const FOLDERS = {folders_json};
     const PAGE_SIZE = {PAGE_SIZE};
 
+    const folderList = document.getElementById("folder-list");
     const grid = document.getElementById("grid");
     const filter = document.getElementById("filter");
     const count = document.getElementById("count");
@@ -654,14 +560,29 @@ page = f"""<!doctype html>
     let renderedCount = 0;
     let currentUrl = "";
 
-    function openLightbox(href, name) {{
-      currentUrl = new URL(href, window.location.href).href;
-      modalImg.src = href;
-      modalImg.alt = name;
-      modalTitle.textContent = href;
-      openRaw.href = href;
-      copyBtn.textContent = "Copy Link";
-      dialog.showModal();
+    function countForFolder(folder) {{
+      if (folder === "ALL") return IMAGES.length;
+      return IMAGES.filter(img => img.folder === folder).length;
+    }}
+
+    function buildFolderButtons() {{
+      folderList.innerHTML = "";
+
+      const entries = ["ALL", ...FOLDERS];
+      for (const folder of entries) {{
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "folder-btn" + (activeFolder === folder ? " active" : "");
+        const label = folder === "ALL" ? "All Folders" : (folder === "." ? "Root (/)" : folder);
+        const total = countForFolder(folder);
+        btn.innerHTML = `<span class="folder-name">${{label}}</span><span class="folder-count">${{total}}</span>`;
+        btn.addEventListener("click", () => {{
+          activeFolder = folder;
+          buildFolderButtons();
+          applyFilters();
+        }});
+        folderList.appendChild(btn);
+      }}
     }}
 
     function createCard(item) {{
@@ -674,7 +595,15 @@ page = f"""<!doctype html>
         <div class="caption" title="${{item.href}}">${{item.name}}</div>
         <div class="subcaption">${{item.folder === "." ? "/" : item.folder}}</div>
       `;
-      card.addEventListener("click", () => openLightbox(item.href, item.name));
+      card.addEventListener("click", () => {{
+        currentUrl = new URL(item.href, window.location.href).href;
+        modalImg.src = item.href;
+        modalImg.alt = item.name;
+        modalTitle.textContent = item.href;
+        openRaw.href = item.href;
+        copyBtn.textContent = "Copy Link";
+        dialog.showModal();
+      }});
       return card;
     }}
 
@@ -705,46 +634,17 @@ page = f"""<!doctype html>
       appendNextBatch();
     }}
 
-    function matchesFolder(imgFolder, selected) {{
-      if (selected === "ALL") return true;
-      return imgFolder === selected || imgFolder.startsWith(selected + "/");
-    }}
-
     function applyFilters() {{
       const q = filter.value.trim().toLowerCase();
-      currentFolderEl.textContent = activeFolder === "ALL" ? "/ (all folders)" : `/${{activeFolder}}`;
+      currentFolderEl.textContent = activeFolder === "ALL"
+        ? "All Folders"
+        : (activeFolder === "." ? "Root (/)" : activeFolder);
       const matches = IMAGES.filter(img => {{
-        const folderOk = matchesFolder(img.folder, activeFolder);
+        const folderOk = activeFolder === "ALL" || img.folder === activeFolder;
         const textOk = !q || img.name.toLowerCase().includes(q) || img.href.toLowerCase().includes(q);
         return folderOk && textOk;
       }});
       resetAndRender(matches);
-    }}
-
-    for (const toggle of document.querySelectorAll(".tree-toggle")) {{
-      toggle.addEventListener("click", () => {{
-        toggle.closest(".tree-dir").classList.toggle("collapsed");
-      }});
-    }}
-
-    for (const btn of document.querySelectorAll(".tree-btn")) {{
-      btn.addEventListener("click", () => {{
-        for (const el of document.querySelectorAll(".tree-btn")) {{
-          el.classList.remove("active");
-        }}
-        btn.classList.add("active");
-        activeFolder = btn.dataset.folder || "ALL";
-        applyFilters();
-      }});
-    }}
-
-    for (const link of document.querySelectorAll(".tree-img-file .tree-link")) {{
-      link.addEventListener("click", (e) => {{
-        e.preventDefault();
-        const href = link.getAttribute("href");
-        const name = link.textContent.trim();
-        openLightbox(href, name);
-      }});
     }}
 
     loadMoreBtn.addEventListener("click", appendNextBatch);
@@ -765,6 +665,7 @@ page = f"""<!doctype html>
       if (e.target === dialog) dialog.close();
     }});
 
+    buildFolderButtons();
     applyFilters();
   </script>
 </body>
