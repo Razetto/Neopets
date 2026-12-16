@@ -125,6 +125,35 @@
       margin-left: 6px;
     }
 
+    .pager {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-top: 28px;
+    }
+
+    .load-more-btn {
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .load-more-btn:hover {
+      border-color: var(--accent);
+      background: var(--surface-hover);
+    }
+
+    .pager-status {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
     .other-files {
       margin-top: 36px;
       padding-top: 20px;
@@ -224,10 +253,17 @@
 
   <main>
     <div class="grid" id="grid"></div>
+    <div class="pager" id="pager">
+      <button class="load-more-btn" id="load-more" type="button">Load More</button>
+      <div class="pager-status" id="pager-status"></div>
+    </div>
     
     <section class="other-files">
       <h2>Other Files</h2>
-      <ul><li><a href="./README.md">README.md</a> <span class="meta">.</span></li></ul>
+      <ul><li><a href="./scripts/generate_index.sh">generate_index.sh</a> <span class="meta">scripts</span></li>
+<li><a href="./scripts/requirements.txt">requirements.txt</a> <span class="meta">scripts</span></li>
+<li><a href="./scripts/generate_index.py">generate_index.py</a> <span class="meta">scripts</span></li>
+<li><a href="./README.md">README.md</a> <span class="meta">.</span></li></ul>
     </section>
     
   </main>
@@ -247,10 +283,14 @@
   </dialog>
 
   <script>
-    const IMAGES = [{"name": "ReunitedNeopets.png", "href": "./ReunitedNeopets.png", "folder": "."}, {"name": "ReunitedNeopets2.png", "href": "./ReunitedNeopets2.png", "folder": "."}];
+    const IMAGES = [{"name": "ReunitedNeopets2.png", "href": "./ReunitedNeopets2.png", "thumb": "./thumbs/ReunitedNeopets2.png", "folder": ".", "mtime": 1797453995.5383196}, {"name": "ReunitedNeopets.png", "href": "./ReunitedNeopets.png", "thumb": "./thumbs/ReunitedNeopets.png", "folder": ".", "mtime": 1797453995.5353196}];
+    const PAGE_SIZE = 48;
+
     const grid = document.getElementById("grid");
     const filter = document.getElementById("filter");
     const count = document.getElementById("count");
+    const loadMoreBtn = document.getElementById("load-more");
+    const pagerStatus = document.getElementById("pager-status");
     const dialog = document.getElementById("lightbox");
     const modalImg = document.getElementById("modal-img");
     const modalTitle = document.getElementById("modal-title");
@@ -258,39 +298,71 @@
     const copyBtn = document.getElementById("copy-link");
     const closeBtn = document.getElementById("close-modal");
 
+    let filteredItems = IMAGES.slice();
+    let renderedCount = 0;
     let currentUrl = "";
 
-    function render(items) {
-      grid.innerHTML = "";
-      count.textContent = items.length;
-      for (const item of items) {
-        const card = document.createElement("article");
-        card.className = "card";
-        card.innerHTML = `
-          <div class="thumb-wrap">
-            <img src="${item.href}" alt="${item.name}" loading="lazy">
-          </div>
-          <div class="caption" title="${item.href}">${item.name}</div>
-        `;
-        card.addEventListener("click", () => {
-          currentUrl = new URL(item.href, window.location.href).href;
-          modalImg.src = item.href;
-          modalImg.alt = item.name;
-          modalTitle.textContent = item.href;
-          openRaw.href = item.href;
-          copyBtn.textContent = "Copy Link";
-          dialog.showModal();
-        });
-        grid.appendChild(card);
-      }
+    function createCard(item) {
+      const card = document.createElement("article");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="thumb-wrap">
+          <img src="${item.thumb}" alt="${item.name}" loading="lazy">
+        </div>
+        <div class="caption" title="${item.href}">${item.name}</div>
+      `;
+      card.addEventListener("click", () => {
+        currentUrl = new URL(item.href, window.location.href).href;
+        modalImg.src = item.href;
+        modalImg.alt = item.name;
+        modalTitle.textContent = item.href;
+        openRaw.href = item.href;
+        copyBtn.textContent = "Copy Link";
+        dialog.showModal();
+      });
+      return card;
     }
+
+    function updatePager() {
+      const total = filteredItems.length;
+      count.textContent = total;
+      pagerStatus.textContent = total === 0
+        ? "No matching images."
+        : `Showing ${renderedCount} of ${total} images`;
+      loadMoreBtn.style.display = renderedCount < total ? "inline-block" : "none";
+    }
+
+    function appendNextBatch() {
+      const nextSlice = filteredItems.slice(renderedCount, renderedCount + PAGE_SIZE);
+      const fragment = document.createDocumentFragment();
+      for (const item of nextSlice) {
+        fragment.appendChild(createCard(item));
+      }
+      grid.appendChild(fragment);
+      renderedCount += nextSlice.length;
+      updatePager();
+    }
+
+    function resetAndRender(items) {
+      filteredItems = items;
+      renderedCount = 0;
+      grid.innerHTML = "";
+      appendNextBatch();
+    }
+
+    loadMoreBtn.addEventListener("click", appendNextBatch);
 
     filter.addEventListener("input", () => {
       const q = filter.value.trim().toLowerCase();
-      if (!q) return render(IMAGES);
-      render(IMAGES.filter(img =>
-        img.name.toLowerCase().includes(q) || img.href.toLowerCase().includes(q)
-      ));
+      if (!q) {
+        resetAndRender(IMAGES.slice());
+        return;
+      }
+      resetAndRender(
+        IMAGES.filter(img =>
+          img.name.toLowerCase().includes(q) || img.href.toLowerCase().includes(q)
+        )
+      );
     });
 
     copyBtn.addEventListener("click", async () => {
@@ -308,7 +380,7 @@
       if (e.target === dialog) dialog.close();
     });
 
-    render(IMAGES);
+    resetAndRender(IMAGES.slice());
   </script>
 </body>
 </html>
