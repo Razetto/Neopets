@@ -6,15 +6,21 @@ on:
 permissions:
   contents: write
 
+env:
+  SCRIPT_DIR: scripts
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install python dependencies
+        run: pip install -r "${{ env.SCRIPT_DIR }}/requirements.txt"
       - name: Create Index file
-        run: python3 ./.github/scripts/generate_index.py
+        run: python3 "${{ env.SCRIPT_DIR }}/generate_index.py"
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./
+          exclude_assets: .github,${{ env.SCRIPT_DIR }}

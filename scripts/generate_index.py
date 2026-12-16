@@ -6,9 +6,59 @@ import os
 from pathlib import Path
 
 ROOT = Path(".")
+THUMBS_DIR = Path(".thumbs")
 MAX_DEPTH = 2
-IGNORE = {".git", ".github", "index.html"}
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif"}
+THUMB_MAX_WIDTH = 300
+PAGE_SIZE = 48
+IGNORE = {".git", ".github", ".thumbs", "index.html"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"}
+# SVGs are vector/text-based; keep original path for thumbnail as well
+PASSTHROUGH_EXTS = {".svg"}
+
+try:
+    from PIL import Image, ImageOps
+
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
+
+
+def make_thumbnail(src_path: Path, thumb_path: Path) -> str:
+    ext = src_path.suffix.lower()
+    rel_src = "./" + src_path.as_posix().lstrip("./")
+
+    if ext in PASSTHROUGH_EXTS or not HAS_PIL:
+        return rel_src
+
+    thumb_path.parent.mkdir(parents=True, exist_ok=True)
+    src_stat = src_path.stat()
+
+    # Incremental check: reuse existing thumbnail if size and mtime match
+    if thumb_path.exists():
+        thumb_stat = thumb_path.stat()
+        if (
+            thumb_stat.st_size > 0
+            and int(thumb_stat.st_mtime) == int(src_stat.st_mtime)
+        ):
+            return "./" + thumb_path.as_posix().lstrip("./")
+
+    try:
+        with Image.open(src_path) as im:
+            im = ImageOps.exif_transpose(im)
+            if im.width > THUMB_MAX_WIDTH:
+                ratio = THUMB_MAX_WIDTH / float(im.width)
+                new_height = max(1, int(round(im.height * ratio)))
+                im = im.resize((THUMB_MAX_WIDTH, new_height), Image.Resampling.LANCZOS)
+
+            if ext in {".jpg", ".jpeg"} and im.mode in {"RGBA", "LA", "P"}:
+                im = im.convert("RGB")
+
+            im.save(thumb_path, optimize=True)
+        os.utime(thumb_path, (src_stat.st_atime, src_stat.st_mtime))
+        return "./" + thumb_path.as_posix().lstrip("./")
+    except Exception:
+        # Fallback to original file if a particular image cannot be resized
+        return rel_src
 
 
 def collect_entries(current: Path, depth: int):
@@ -20,34 +70,52 @@ def collect_entries(current: Path, depth: int):
         return [], []
 
     filtered = [e for e in entries if e.name not in IGNORE]
-    filtered.sort(key=lambda e: (not e.is_dir(), e.name.lower()))
-
     images = []
     other_files = []
 
     for entry in filtered:
         rel_path = Path(entry.path)
-        rel_str = "./" + str(rel_path).lstrip("./")
+        rel_str = "./" + rel_path.as_posix().lstrip("./")
         if entry.is_dir():
-            sub_imgs, sub_others = collect_entries(rel_path, depth + 1)
-            images.extend(sub_imgs)
-            other_files.extend(sub_others)
+            if depth < MAX_DEPTH:
+                sub_imgs, sub_others = collect_entries(rel_path, depth + 1)
+                images.extend(sub_imgs)
+                other_files.extend(sub_others)
         else:
-            ext = Path(name := entry.name).suffix.lower()
-            item = {
-                "name": name,
-                "href": rel_str,
-                "folder": str(Path(rel_str).parent),
-            }
-            if ext in IMAGE_EXTS:
-                images.append(item)
+            name = entry.name
+            ext = Path(name).suffix.lower()
+            stat = entry.stat()
+            if ext in IMAGE_EXTS or ext in PASSTHROUGH_EXTS:
+                thumb_target = THUMBS_DIR / rel_path
+                thumb_href = make_thumbnail(rel_path, thumb_target)
+                images.append(
+                    {
+                        "name": name,
+                        "href": rel_str,
+                        "thumb": thumb_href,
+                        "folder": str(Path(rel_str).parent),
+                        "mtime": stat.st_mtime,
+                    }
+                )
             else:
-                other_files.append(item)
+                other_files.append(
+                    {
+                        "name": name,
+                        "href": rel_str,
+                        "folder": str(Path(rel_str).parent),
+                        "mtime": stat.st_mtime,
+                    }
+                )
 
     return images, other_files
 
 
 images, other_files = collect_entries(ROOT, 1)
+
+# Most recent first
+images.sort(key=lambda item: item["mtime"], reverse=True)
+other_files.sort(key=lambda item: item["mtime"], reverse=True)
+
 images_json = json.dumps(images)
 
 other_html = ""
@@ -191,6 +259,35 @@ page = f"""<!doctype html>
       margin-left: 6px;
     }}
 
+    .pager {{
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-top: 28px;
+    }}
+
+    .load-more-btn {{
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }}
+
+    .load-more-btn:hover {{
+      border-color: var(--accent);
+      background: var(--surface-hover);
+    }}
+
+    .pager-status {{
+      color: var(--muted);
+      font-size: 0.85rem;
+    }}
+
     .other-files {{
       margin-top: 36px;
       padding-top: 20px;
@@ -290,6 +387,10 @@ page = f"""<!doctype html>
 
   <main>
     <div class="grid" id="grid"></div>
+    <div class="pager" id="pager">
+      <button class="load-more-btn" id="load-more" type="button">Load More</button>
+      <div class="pager-status" id="pager-status"></div>
+    </div>
     {other_html}
   </main>
 
@@ -309,9 +410,13 @@ page = f"""<!doctype html>
 
   <script>
     const IMAGES = {images_json};
+    const PAGE_SIZE = {PAGE_SIZE};
+
     const grid = document.getElementById("grid");
     const filter = document.getElementById("filter");
     const count = document.getElementById("count");
+    const loadMoreBtn = document.getElementById("load-more");
+    const pagerStatus = document.getElementById("pager-status");
     const dialog = document.getElementById("lightbox");
     const modalImg = document.getElementById("modal-img");
     const modalTitle = document.getElementById("modal-title");
@@ -319,39 +424,71 @@ page = f"""<!doctype html>
     const copyBtn = document.getElementById("copy-link");
     const closeBtn = document.getElementById("close-modal");
 
+    let filteredItems = IMAGES.slice();
+    let renderedCount = 0;
     let currentUrl = "";
 
-    function render(items) {{
-      grid.innerHTML = "";
-      count.textContent = items.length;
-      for (const item of items) {{
-        const card = document.createElement("article");
-        card.className = "card";
-        card.innerHTML = `
-          <div class="thumb-wrap">
-            <img src="${{item.href}}" alt="${{item.name}}" loading="lazy">
-          </div>
-          <div class="caption" title="${{item.href}}">${{item.name}}</div>
-        `;
-        card.addEventListener("click", () => {{
-          currentUrl = new URL(item.href, window.location.href).href;
-          modalImg.src = item.href;
-          modalImg.alt = item.name;
-          modalTitle.textContent = item.href;
-          openRaw.href = item.href;
-          copyBtn.textContent = "Copy Link";
-          dialog.showModal();
-        }});
-        grid.appendChild(card);
-      }}
+    function createCard(item) {{
+      const card = document.createElement("article");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="thumb-wrap">
+          <img src="${{item.thumb}}" alt="${{item.name}}" loading="lazy">
+        </div>
+        <div class="caption" title="${{item.href}}">${{item.name}}</div>
+      `;
+      card.addEventListener("click", () => {{
+        currentUrl = new URL(item.href, window.location.href).href;
+        modalImg.src = item.href;
+        modalImg.alt = item.name;
+        modalTitle.textContent = item.href;
+        openRaw.href = item.href;
+        copyBtn.textContent = "Copy Link";
+        dialog.showModal();
+      }});
+      return card;
     }}
+
+    function updatePager() {{
+      const total = filteredItems.length;
+      count.textContent = total;
+      pagerStatus.textContent = total === 0
+        ? "No matching images."
+        : `Showing ${{renderedCount}} of ${{total}} images`;
+      loadMoreBtn.style.display = renderedCount < total ? "inline-block" : "none";
+    }}
+
+    function appendNextBatch() {{
+      const nextSlice = filteredItems.slice(renderedCount, renderedCount + PAGE_SIZE);
+      const fragment = document.createDocumentFragment();
+      for (const item of nextSlice) {{
+        fragment.appendChild(createCard(item));
+      }}
+      grid.appendChild(fragment);
+      renderedCount += nextSlice.length;
+      updatePager();
+    }}
+
+    function resetAndRender(items) {{
+      filteredItems = items;
+      renderedCount = 0;
+      grid.innerHTML = "";
+      appendNextBatch();
+    }}
+
+    loadMoreBtn.addEventListener("click", appendNextBatch);
 
     filter.addEventListener("input", () => {{
       const q = filter.value.trim().toLowerCase();
-      if (!q) return render(IMAGES);
-      render(IMAGES.filter(img =>
-        img.name.toLowerCase().includes(q) || img.href.toLowerCase().includes(q)
-      ));
+      if (!q) {{
+        resetAndRender(IMAGES.slice());
+        return;
+      }}
+      resetAndRender(
+        IMAGES.filter(img =>
+          img.name.toLowerCase().includes(q) || img.href.toLowerCase().includes(q)
+        )
+      );
     }});
 
     copyBtn.addEventListener("click", async () => {{
@@ -369,7 +506,7 @@ page = f"""<!doctype html>
       if (e.target === dialog) dialog.close();
     }});
 
-    render(IMAGES);
+    resetAndRender(IMAGES.slice());
   </script>
 </body>
 </html>
