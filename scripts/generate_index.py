@@ -12,7 +12,7 @@ MANIFEST_PATH = THUMBS_DIR / "manifest.json"
 MAX_DEPTH = 2
 THUMB_MAX_WIDTH = 300
 PAGE_SIZE = 48
-IGNORE = {".git", ".github", ".thumbs", "scripts", "index.html"}
+IGNORE = {".git", ".github", "thumbs", "scripts", "index.html"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"}
 PASSTHROUGH_EXTS = {".svg"}
 
@@ -445,7 +445,7 @@ page = f"""<!doctype html>
 <body>
   <header>
     <div class="brand">
-      <span>Repo Gallery</span>
+      <span>Image Gallery</span>
       <span class="badge" id="count">{len(images)}</span>
     </div>
     <input class="search" id="filter" type="search" placeholder="Filter by filename or folder...">
