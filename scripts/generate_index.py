@@ -232,6 +232,22 @@ page = f"""<!doctype html>
       font-size: 1.05rem;
     }}
 
+    .sidebar-toggle {{
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }}
+
+    .sidebar-toggle:hover {{
+      border-color: var(--accent);
+      background: var(--surface-hover);
+    }}
+
     .badge {{
       background: var(--accent);
       color: #0b1410;
@@ -261,6 +277,11 @@ page = f"""<!doctype html>
       display: grid;
       grid-template-columns: 240px minmax(0, 1fr);
       min-height: calc(100vh - 61px);
+      transition: grid-template-columns 0.18s ease;
+    }}
+
+    .layout.sidebar-collapsed {{
+      grid-template-columns: 0px minmax(0, 1fr);
     }}
 
     aside {{
@@ -271,6 +292,13 @@ page = f"""<!doctype html>
       top: 61px;
       max-height: calc(100vh - 61px);
       overflow-y: auto;
+      overflow-x: hidden;
+    }}
+
+    .layout.sidebar-collapsed aside {{
+      padding: 0;
+      border-right-width: 0;
+      pointer-events: none;
     }}
 
     .sidebar-title {{
@@ -280,6 +308,7 @@ page = f"""<!doctype html>
       color: var(--muted);
       padding: 0 4px 10px;
       font-weight: 700;
+      white-space: nowrap;
     }}
 
     .folder-list {{
@@ -478,14 +507,18 @@ page = f"""<!doctype html>
     }}
 
     @media (max-width: 820px) {{
-      .layout {{
+      .layout,
+      .layout.sidebar-collapsed {{
         grid-template-columns: 1fr;
       }}
       aside {{
         position: static;
-        max-height: none;
+        max-height: 320px;
         border-right: none;
         border-bottom: 1px solid var(--border);
+      }}
+      .layout.sidebar-collapsed aside {{
+        display: none;
       }}
       .folder-list {{
         flex-direction: row;
@@ -500,6 +533,7 @@ page = f"""<!doctype html>
 <body>
   <header>
     <div class="brand">
+      <button type="button" class="sidebar-toggle" id="toggle-sidebar" aria-expanded="true">☰ Folders</button>
       <span>Image Gallery</span>
       <span class="badge" id="count">{len(images)}</span>
       <span class="current-path" id="current-folder">All Folders</span>
@@ -507,7 +541,7 @@ page = f"""<!doctype html>
     <input class="search" id="filter" type="search" placeholder="Filter by filename or folder...">
   </header>
 
-  <div class="layout">
+  <div class="layout" id="layout">
     <aside>
       <div class="sidebar-title">Folders</div>
       <div class="folder-list" id="folder-list"></div>
@@ -540,7 +574,10 @@ page = f"""<!doctype html>
     const IMAGES = {images_json};
     const FOLDERS = {folders_json};
     const PAGE_SIZE = {PAGE_SIZE};
+    const SIDEBAR_STORAGE_KEY = "repo_gallery_sidebar_collapsed";
 
+    const layout = document.getElementById("layout");
+    const toggleSidebarBtn = document.getElementById("toggle-sidebar");
     const folderList = document.getElementById("folder-list");
     const grid = document.getElementById("grid");
     const filter = document.getElementById("filter");
@@ -559,6 +596,25 @@ page = f"""<!doctype html>
     let filteredItems = IMAGES.slice();
     let renderedCount = 0;
     let currentUrl = "";
+
+    function setSidebarCollapsed(collapsed) {{
+      layout.classList.toggle("sidebar-collapsed", collapsed);
+      toggleSidebarBtn.setAttribute("aria-expanded", String(!collapsed));
+      try {{
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? "1" : "0");
+      }} catch {{}}
+    }}
+
+    try {{
+      if (localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1") {{
+        setSidebarCollapsed(true);
+      }}
+    }} catch {{}}
+
+    toggleSidebarBtn.addEventListener("click", () => {{
+      const isCollapsed = layout.classList.contains("sidebar-collapsed");
+      setSidebarCollapsed(!isCollapsed);
+    }});
 
     function countForFolder(folder) {{
       if (folder === "ALL") return IMAGES.length;
