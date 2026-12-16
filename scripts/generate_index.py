@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 
 ROOT = Path(".")
-THUMBS_DIR = Path(".thumbs")
+THUMBS_DIR = Path("thumbs")
 MANIFEST_PATH = THUMBS_DIR / "manifest.json"
 MAX_DEPTH = 2
 THUMB_MAX_WIDTH = 300
