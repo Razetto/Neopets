@@ -11,12 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install tree and generate index.html
-      - name: Make the script files executable
-        run: chmod +x ./.github/scripts/generate_index.sh
-        run: |
-          ls
-          ./.github/scripts/generate_index.sh
+      - name: Create Index file
+        run: python3 ./.github/scripts/generate_index.py
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
         with:
