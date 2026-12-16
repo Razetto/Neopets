@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import hashlib
 import html
 import json
 import os
@@ -7,12 +8,12 @@ from pathlib import Path
 
 ROOT = Path(".")
 THUMBS_DIR = Path(".thumbs")
+MANIFEST_PATH = THUMBS_DIR / "manifest.json"
 MAX_DEPTH = 2
 THUMB_MAX_WIDTH = 300
 PAGE_SIZE = 48
-IGNORE = {".git", ".github", ".thumbs", "index.html"}
+IGNORE = {".git", ".github", ".thumbs", "scripts", "index.html"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"}
-# SVGs are vector/text-based; keep original path for thumbnail as well
 PASSTHROUGH_EXTS = {".svg"}
 
 try:
@@ -23,25 +24,56 @@ except ImportError:
     HAS_PIL = False
 
 
-def make_thumbnail(src_path: Path, thumb_path: Path) -> str:
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def load_manifest() -> dict[str, str]:
+    if not MANIFEST_PATH.exists():
+        return {}
+    try:
+        data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_manifest(manifest: dict[str, str]) -> None:
+    THUMBS_DIR.mkdir(parents=True, exist_ok=True)
+    MANIFEST_PATH.write_text(
+        json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8"
+    )
+
+
+def make_thumbnail(
+    src_path: Path,
+    thumb_path: Path,
+    old_manifest: dict[str, str],
+    new_manifest: dict[str, str],
+) -> str:
     ext = src_path.suffix.lower()
-    rel_src = "./" + src_path.as_posix().lstrip("./")
+    rel_key = src_path.as_posix().lstrip("./")
+    rel_src = "./" + rel_key
 
     if ext in PASSTHROUGH_EXTS or not HAS_PIL:
         return rel_src
 
+    digest = file_sha256(src_path)
+    new_manifest[rel_key] = digest
+
+    # Skip resizing if the source content hash matches the cached manifest
+    if (
+        old_manifest.get(rel_key) == digest
+        and thumb_path.exists()
+        and thumb_path.stat().st_size > 0
+    ):
+        return "./" + thumb_path.as_posix().lstrip("./")
+
     thumb_path.parent.mkdir(parents=True, exist_ok=True)
-    src_stat = src_path.stat()
-
-    # Incremental check: reuse existing thumbnail if size and mtime match
-    if thumb_path.exists():
-        thumb_stat = thumb_path.stat()
-        if (
-            thumb_stat.st_size > 0
-            and int(thumb_stat.st_mtime) == int(src_stat.st_mtime)
-        ):
-            return "./" + thumb_path.as_posix().lstrip("./")
-
     try:
         with Image.open(src_path) as im:
             im = ImageOps.exif_transpose(im)
@@ -54,14 +86,39 @@ def make_thumbnail(src_path: Path, thumb_path: Path) -> str:
                 im = im.convert("RGB")
 
             im.save(thumb_path, optimize=True)
-        os.utime(thumb_path, (src_stat.st_atime, src_stat.st_mtime))
         return "./" + thumb_path.as_posix().lstrip("./")
     except Exception:
-        # Fallback to original file if a particular image cannot be resized
+        new_manifest.pop(rel_key, None)
         return rel_src
 
 
-def collect_entries(current: Path, depth: int):
+def cleanup_orphaned_thumbs(valid_keys: set[str]) -> None:
+    if not THUMBS_DIR.exists():
+        return
+
+    expected_thumbs = {THUMBS_DIR / key for key in valid_keys}
+
+    # Remove thumbnail files whose source images no longer exist
+    for existing in THUMBS_DIR.rglob("*"):
+        if existing.is_file() and existing != MANIFEST_PATH:
+            if existing not in expected_thumbs:
+                existing.unlink(missing_ok=True)
+
+    # Remove empty directories inside .thumbs
+    for folder in sorted(THUMBS_DIR.rglob("*"), reverse=True):
+        if folder.is_dir():
+            try:
+                folder.rmdir()
+            except OSError:
+                pass
+
+
+def collect_entries(
+    current: Path,
+    depth: int,
+    old_manifest: dict[str, str],
+    new_manifest: dict[str, str],
+):
     if depth > MAX_DEPTH:
         return [], []
     try:
@@ -78,7 +135,9 @@ def collect_entries(current: Path, depth: int):
         rel_str = "./" + rel_path.as_posix().lstrip("./")
         if entry.is_dir():
             if depth < MAX_DEPTH:
-                sub_imgs, sub_others = collect_entries(rel_path, depth + 1)
+                sub_imgs, sub_others = collect_entries(
+                    rel_path, depth + 1, old_manifest, new_manifest
+                )
                 images.extend(sub_imgs)
                 other_files.extend(sub_others)
         else:
@@ -87,7 +146,9 @@ def collect_entries(current: Path, depth: int):
             stat = entry.stat()
             if ext in IMAGE_EXTS or ext in PASSTHROUGH_EXTS:
                 thumb_target = THUMBS_DIR / rel_path
-                thumb_href = make_thumbnail(rel_path, thumb_target)
+                thumb_href = make_thumbnail(
+                    rel_path, thumb_target, old_manifest, new_manifest
+                )
                 images.append(
                     {
                         "name": name,
@@ -110,7 +171,12 @@ def collect_entries(current: Path, depth: int):
     return images, other_files
 
 
-images, other_files = collect_entries(ROOT, 1)
+old_manifest = load_manifest()
+new_manifest: dict[str, str] = {}
+
+images, other_files = collect_entries(ROOT, 1, old_manifest, new_manifest)
+cleanup_orphaned_thumbs(set(new_manifest.keys()))
+save_manifest(new_manifest)
 
 # Most recent first
 images.sort(key=lambda item: item["mtime"], reverse=True)
