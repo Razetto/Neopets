@@ -1,0 +1,19 @@
+name: Build Directory Listing
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tree and generate index.html
+        run: |
+          sudo apt-get update && sudo apt-get install -y tree
+          tree -H '.' -L 2 --noreport --dirsfirst -T 'Files' -I "index.html|.github" -o index.html
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./
