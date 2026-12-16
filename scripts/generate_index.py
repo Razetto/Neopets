@@ -49,6 +49,11 @@ def save_manifest(manifest: dict[str, str]) -> None:
     )
 
 
+def format_folder(rel_key: str) -> str:
+    parent = Path(rel_key).parent.as_posix()
+    return "." if parent in {"", "."} else parent
+
+
 def make_thumbnail(
     src_path: Path,
     thumb_path: Path,
@@ -132,7 +137,8 @@ def collect_entries(
 
     for entry in filtered:
         rel_path = Path(entry.path)
-        rel_str = "./" + rel_path.as_posix().lstrip("./")
+        rel_key = rel_path.as_posix().lstrip("./")
+        rel_str = "./" + rel_key
         if entry.is_dir():
             if depth < MAX_DEPTH:
                 sub_imgs, sub_others = collect_entries(
@@ -144,6 +150,8 @@ def collect_entries(
             name = entry.name
             ext = Path(name).suffix.lower()
             stat = entry.stat()
+            folder = format_folder(rel_key)
+
             if ext in IMAGE_EXTS or ext in PASSTHROUGH_EXTS:
                 thumb_target = THUMBS_DIR / rel_path
                 thumb_href = make_thumbnail(
@@ -154,7 +162,7 @@ def collect_entries(
                         "name": name,
                         "href": rel_str,
                         "thumb": thumb_href,
-                        "folder": str(Path(rel_str).parent),
+                        "folder": folder,
                         "mtime": stat.st_mtime,
                     }
                 )
@@ -163,7 +171,7 @@ def collect_entries(
                     {
                         "name": name,
                         "href": rel_str,
-                        "folder": str(Path(rel_str).parent),
+                        "folder": folder,
                         "mtime": stat.st_mtime,
                     }
                 )
@@ -182,7 +190,9 @@ save_manifest(new_manifest)
 images.sort(key=lambda item: item["mtime"], reverse=True)
 other_files.sort(key=lambda item: item["mtime"], reverse=True)
 
+folders = sorted({img["folder"] for img in images})
 images_json = json.dumps(images)
+folders_json = json.dumps(folders)
 
 other_html = ""
 if other_files:
@@ -274,6 +284,34 @@ page = f"""<!doctype html>
       padding: 20px;
     }}
 
+    .folder-bar {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }}
+
+    .folder-btn {{
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.82rem;
+      cursor: pointer;
+    }}
+
+    .folder-btn:hover {{
+      border-color: var(--accent);
+    }}
+
+    .folder-btn.active {{
+      background: var(--accent);
+      color: #0b1410;
+      border-color: var(--accent);
+      font-weight: 700;
+    }}
+
     .grid {{
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -312,8 +350,17 @@ page = f"""<!doctype html>
     }}
 
     .caption {{
-      padding: 10px 12px;
+      padding: 10px 12px 4px;
       font-size: 0.85rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }}
+
+    .subcaption {{
+      padding: 0 12px 10px;
+      font-size: 0.75rem;
+      color: var(--muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -452,6 +499,7 @@ page = f"""<!doctype html>
   </header>
 
   <main>
+    <div class="folder-bar" id="folder-bar"></div>
     <div class="grid" id="grid"></div>
     <div class="pager" id="pager">
       <button class="load-more-btn" id="load-more" type="button">Load More</button>
@@ -476,8 +524,10 @@ page = f"""<!doctype html>
 
   <script>
     const IMAGES = {images_json};
+    const FOLDERS = {folders_json};
     const PAGE_SIZE = {PAGE_SIZE};
 
+    const folderBar = document.getElementById("folder-bar");
     const grid = document.getElementById("grid");
     const filter = document.getElementById("filter");
     const count = document.getElementById("count");
@@ -490,9 +540,37 @@ page = f"""<!doctype html>
     const copyBtn = document.getElementById("copy-link");
     const closeBtn = document.getElementById("close-modal");
 
+    let activeFolder = "ALL";
     let filteredItems = IMAGES.slice();
     let renderedCount = 0;
     let currentUrl = "";
+
+    function buildFolderButtons() {{
+      folderBar.innerHTML = "";
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className = "folder-btn" + (activeFolder === "ALL" ? " active" : "");
+      allBtn.textContent = "All Folders";
+      allBtn.addEventListener("click", () => {{
+        activeFolder = "ALL";
+        buildFolderButtons();
+        applyFilters();
+      }});
+      folderBar.appendChild(allBtn);
+
+      for (const folder of FOLDERS) {{
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "folder-btn" + (activeFolder === folder ? " active" : "");
+        btn.textContent = folder === "." ? "Root (/)" : folder;
+        btn.addEventListener("click", () => {{
+          activeFolder = folder;
+          buildFolderButtons();
+          applyFilters();
+        }});
+        folderBar.appendChild(btn);
+      }}
+    }}
 
     function createCard(item) {{
       const card = document.createElement("article");
@@ -502,6 +580,7 @@ page = f"""<!doctype html>
           <img src="${{item.thumb}}" alt="${{item.name}}" loading="lazy">
         </div>
         <div class="caption" title="${{item.href}}">${{item.name}}</div>
+        <div class="subcaption">${{item.folder === "." ? "/" : item.folder}}</div>
       `;
       card.addEventListener("click", () => {{
         currentUrl = new URL(item.href, window.location.href).href;
@@ -542,20 +621,18 @@ page = f"""<!doctype html>
       appendNextBatch();
     }}
 
-    loadMoreBtn.addEventListener("click", appendNextBatch);
-
-    filter.addEventListener("input", () => {{
+    function applyFilters() {{
       const q = filter.value.trim().toLowerCase();
-      if (!q) {{
-        resetAndRender(IMAGES.slice());
-        return;
-      }}
-      resetAndRender(
-        IMAGES.filter(img =>
-          img.name.toLowerCase().includes(q) || img.href.toLowerCase().includes(q)
-        )
-      );
-    }});
+      const matches = IMAGES.filter(img => {{
+        const folderOk = activeFolder === "ALL" || img.folder === activeFolder;
+        const textOk = !q || img.name.toLowerCase().includes(q) || img.href.toLowerCase().includes(q);
+        return folderOk && textOk;
+      }});
+      resetAndRender(matches);
+    }}
+
+    loadMoreBtn.addEventListener("click", appendNextBatch);
+    filter.addEventListener("input", applyFilters);
 
     copyBtn.addEventListener("click", async () => {{
       if (!currentUrl) return;
@@ -572,7 +649,8 @@ page = f"""<!doctype html>
       if (e.target === dialog) dialog.close();
     }});
 
-    resetAndRender(IMAGES.slice());
+    buildFolderButtons();
+    applyFilters();
   </script>
 </body>
 </html>
