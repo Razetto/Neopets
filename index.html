@@ -50,6 +50,22 @@
       font-size: 1.05rem;
     }
 
+    .sidebar-toggle {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .sidebar-toggle:hover {
+      border-color: var(--accent);
+      background: var(--surface-hover);
+    }
+
     .badge {
       background: var(--accent);
       color: #0b1410;
@@ -79,6 +95,11 @@
       display: grid;
       grid-template-columns: 240px minmax(0, 1fr);
       min-height: calc(100vh - 61px);
+      transition: grid-template-columns 0.18s ease;
+    }
+
+    .layout.sidebar-collapsed {
+      grid-template-columns: 0px minmax(0, 1fr);
     }
 
     aside {
@@ -89,6 +110,13 @@
       top: 61px;
       max-height: calc(100vh - 61px);
       overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    .layout.sidebar-collapsed aside {
+      padding: 0;
+      border-right-width: 0;
+      pointer-events: none;
     }
 
     .sidebar-title {
@@ -98,6 +126,7 @@
       color: var(--muted);
       padding: 0 4px 10px;
       font-weight: 700;
+      white-space: nowrap;
     }
 
     .folder-list {
@@ -296,14 +325,18 @@
     }
 
     @media (max-width: 820px) {
-      .layout {
+      .layout,
+      .layout.sidebar-collapsed {
         grid-template-columns: 1fr;
       }
       aside {
         position: static;
-        max-height: none;
+        max-height: 320px;
         border-right: none;
         border-bottom: 1px solid var(--border);
+      }
+      .layout.sidebar-collapsed aside {
+        display: none;
       }
       .folder-list {
         flex-direction: row;
@@ -318,6 +351,7 @@
 <body>
   <header>
     <div class="brand">
+      <button type="button" class="sidebar-toggle" id="toggle-sidebar" aria-expanded="true">☰ Folders</button>
       <span>Image Gallery</span>
       <span class="badge" id="count">34</span>
       <span class="current-path" id="current-folder">All Folders</span>
@@ -325,7 +359,7 @@
     <input class="search" id="filter" type="search" placeholder="Filter by filename or folder...">
   </header>
 
-  <div class="layout">
+  <div class="layout" id="layout">
     <aside>
       <div class="sidebar-title">Folders</div>
       <div class="folder-list" id="folder-list"></div>
@@ -355,10 +389,13 @@
   </dialog>
 
   <script>
-    const IMAGES = [{"name": "shisukes1.png", "href": "./Shisuke - Pet Page/shisukes1.png", "thumb": "./thumbs/Shisuke - Pet Page/shisukes1.png", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0502326}, {"name": "shisuke2.png", "href": "./Shisuke - Pet Page/shisuke2.png", "thumb": "./thumbs/Shisuke - Pet Page/shisuke2.png", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0492325}, {"name": "aprilysus.jpg", "href": "./Shisuke - Pet Page/aprilysus.jpg", "thumb": "./thumbs/Shisuke - Pet Page/aprilysus.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0492325}, {"name": "akaneshisuke.png", "href": "./Shisuke - Pet Page/akaneshisuke.png", "thumb": "./thumbs/Shisuke - Pet Page/akaneshisuke.png", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0482326}, {"name": "Shisuke3_zps7e74de80.png", "href": "./Shisuke - Pet Page/Shisuke3_zps7e74de80.png", "thumb": "./thumbs/Shisuke - Pet Page/Shisuke3_zps7e74de80.png", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0482326}, {"name": "akanexlysus.png", "href": "./Shisuke - Pet Page/akanexlysus.png", "thumb": "./thumbs/Shisuke - Pet Page/akanexlysus.png", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0482326}, {"name": "ReunitedNeopets.png", "href": "./Shisuke - Pet Page/ReunitedNeopets.png", "thumb": "./thumbs/Shisuke - Pet Page/ReunitedNeopets.png", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0472326}, {"name": "Jack_zpsc88bb0a1.png", "href": "./Shisuke - Pet Page/Jack_zpsc88bb0a1.png", "thumb": "./thumbs/Shisuke - Pet Page/Jack_zpsc88bb0a1.png", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0452325}, {"name": "Optimized-03-04-2011014735AM-1.jpg", "href": "./Shisuke - Pet Page/Optimized-03-04-2011014735AM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Optimized-03-04-2011014735AM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0452325}, {"name": "Optimized-S.jpg", "href": "./Shisuke - Pet Page/Optimized-S.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Optimized-S.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0452325}, {"name": "Airiku2_zps8e1db02e.jpg", "href": "./Shisuke - Pet Page/Airiku2_zps8e1db02e.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Airiku2_zps8e1db02e.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0432324}, {"name": "66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "href": "./Shisuke - Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0432324}, {"name": "03-23-2011051117PM-2-1.jpg", "href": "./Shisuke - Pet Page/03-23-2011051117PM-2-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-23-2011051117PM-2-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0422325}, {"name": "03-11-2012080012PM-1.jpg", "href": "./Shisuke - Pet Page/03-11-2012080012PM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-11-2012080012PM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0422325}, {"name": "03-08-2011112709PM (1).jpg", "href": "./Shisuke - Pet Page/03-08-2011112709PM (1).jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-08-2011112709PM (1).jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0412323}, {"name": "03-08-2011112617PM.jpg", "href": "./Shisuke - Pet Page/03-08-2011112617PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-08-2011112617PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0412323}, {"name": "03-07-2011052006PM-1.jpg", "href": "./Shisuke - Pet Page/03-07-2011052006PM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-07-2011052006PM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0402324}, {"name": "03-05-2011084641PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084641PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084641PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0402324}, {"name": "03-05-2011084540PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084540PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084540PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0392325}, {"name": "03-05-2011084337PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084337PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084337PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0392325}, {"name": "03-05-2011084505PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084505PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084505PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0392325}, {"name": "03-05-2011084253PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084253PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084253PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.038239}, {"name": "ReunitedNeopets2.png", "href": "./ReunitedNeopets2.png", "thumb": "./thumbs/ReunitedNeopets2.png", "folder": ".", "mtime": 1797460930.0372324}, {"name": "03-04-2011014735AM-1.jpg", "href": "./Shisuke - Pet Page/03-04-2011014735AM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-04-2011014735AM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797460930.0372324}, {"name": "ReunitedNeopets.png", "href": "./ReunitedNeopets.png", "thumb": "./thumbs/ReunitedNeopets.png", "folder": ".", "mtime": 1797460930.0342324}, {"name": "ReunitedNeopets.png", "href": "./Airiku Pet Page/ReunitedNeopets.png", "thumb": "./thumbs/Airiku Pet Page/ReunitedNeopets.png", "folder": "Airiku Pet Page", "mtime": 1797460930.0312324}, {"name": "AirikuDifcovi_zps0t1qtuss.jpg", "href": "./Airiku Pet Page/AirikuDifcovi_zps0t1qtuss.jpg", "thumb": "./thumbs/Airiku Pet Page/AirikuDifcovi_zps0t1qtuss.jpg", "folder": "Airiku Pet Page", "mtime": 1797460930.0292323}, {"name": "AirikuCower.jpg", "href": "./Airiku Pet Page/AirikuCower.jpg", "thumb": "./thumbs/Airiku Pet Page/AirikuCower.jpg", "folder": "Airiku Pet Page", "mtime": 1797460930.028232}, {"name": "Airiku3_zps89c734e3.jpg", "href": "./Airiku Pet Page/Airiku3_zps89c734e3.jpg", "thumb": "./thumbs/Airiku Pet Page/Airiku3_zps89c734e3.jpg", "folder": "Airiku Pet Page", "mtime": 1797460930.0272322}, {"name": "Airiku2_zps8e1db02e.jpg", "href": "./Airiku Pet Page/Airiku2_zps8e1db02e.jpg", "thumb": "./thumbs/Airiku Pet Page/Airiku2_zps8e1db02e.jpg", "folder": "Airiku Pet Page", "mtime": 1797460930.0272322}, {"name": "66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "href": "./Airiku Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "thumb": "./thumbs/Airiku Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "folder": "Airiku Pet Page", "mtime": 1797460930.0272322}, {"name": "04-01-2011025908PM-1.jpg", "href": "./Airiku Pet Page/04-01-2011025908PM-1.jpg", "thumb": "./thumbs/Airiku Pet Page/04-01-2011025908PM-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797460930.0269094}, {"name": "04-01-2011120735AM-1-1.jpg", "href": "./Airiku Pet Page/04-01-2011120735AM-1-1.jpg", "thumb": "./thumbs/Airiku Pet Page/04-01-2011120735AM-1-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797460930.0269094}, {"name": "03-31-2011115509PM-1-1.jpg", "href": "./Airiku Pet Page/03-31-2011115509PM-1-1.jpg", "thumb": "./thumbs/Airiku Pet Page/03-31-2011115509PM-1-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797460930.0266197}];
+    const IMAGES = [{"name": "shisuke2.png", "href": "./Shisuke - Pet Page/shisuke2.png", "thumb": "./thumbs/Shisuke - Pet Page/shisuke2.png", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4083066}, {"name": "aprilysus.jpg", "href": "./Shisuke - Pet Page/aprilysus.jpg", "thumb": "./thumbs/Shisuke - Pet Page/aprilysus.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4083066}, {"name": "shisukes1.png", "href": "./Shisuke - Pet Page/shisukes1.png", "thumb": "./thumbs/Shisuke - Pet Page/shisukes1.png", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4083066}, {"name": "akaneshisuke.png", "href": "./Shisuke - Pet Page/akaneshisuke.png", "thumb": "./thumbs/Shisuke - Pet Page/akaneshisuke.png", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4073064}, {"name": "akanexlysus.png", "href": "./Shisuke - Pet Page/akanexlysus.png", "thumb": "./thumbs/Shisuke - Pet Page/akanexlysus.png", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4073064}, {"name": "Shisuke3_zps7e74de80.png", "href": "./Shisuke - Pet Page/Shisuke3_zps7e74de80.png", "thumb": "./thumbs/Shisuke - Pet Page/Shisuke3_zps7e74de80.png", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4063065}, {"name": "ReunitedNeopets.png", "href": "./Shisuke - Pet Page/ReunitedNeopets.png", "thumb": "./thumbs/Shisuke - Pet Page/ReunitedNeopets.png", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4063065}, {"name": "Optimized-S.jpg", "href": "./Shisuke - Pet Page/Optimized-S.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Optimized-S.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4033065}, {"name": "Jack_zpsc88bb0a1.png", "href": "./Shisuke - Pet Page/Jack_zpsc88bb0a1.png", "thumb": "./thumbs/Shisuke - Pet Page/Jack_zpsc88bb0a1.png", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4023066}, {"name": "Optimized-03-04-2011014735AM-1.jpg", "href": "./Shisuke - Pet Page/Optimized-03-04-2011014735AM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Optimized-03-04-2011014735AM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4023066}, {"name": "Airiku2_zps8e1db02e.jpg", "href": "./Shisuke - Pet Page/Airiku2_zps8e1db02e.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Airiku2_zps8e1db02e.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4013064}, {"name": "66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "href": "./Shisuke - Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.4003065}, {"name": "03-23-2011051117PM-2-1.jpg", "href": "./Shisuke - Pet Page/03-23-2011051117PM-2-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-23-2011051117PM-2-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3993063}, {"name": "03-11-2012080012PM-1.jpg", "href": "./Shisuke - Pet Page/03-11-2012080012PM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-11-2012080012PM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3993063}, {"name": "03-08-2011112709PM (1).jpg", "href": "./Shisuke - Pet Page/03-08-2011112709PM (1).jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-08-2011112709PM (1).jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3983064}, {"name": "03-08-2011112617PM.jpg", "href": "./Shisuke - Pet Page/03-08-2011112617PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-08-2011112617PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3973064}, {"name": "03-05-2011084540PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084540PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084540PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3963063}, {"name": "03-07-2011052006PM-1.jpg", "href": "./Shisuke - Pet Page/03-07-2011052006PM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-07-2011052006PM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3963063}, {"name": "03-05-2011084641PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084641PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084641PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3963063}, {"name": "03-05-2011084337PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084337PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084337PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3953063}, {"name": "03-05-2011084505PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084505PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084505PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3953063}, {"name": "03-05-2011084253PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084253PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084253PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3933063}, {"name": "ReunitedNeopets2.png", "href": "./ReunitedNeopets2.png", "thumb": "./thumbs/ReunitedNeopets2.png", "folder": ".", "mtime": 1797461351.3923063}, {"name": "03-04-2011014735AM-1.jpg", "href": "./Shisuke - Pet Page/03-04-2011014735AM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-04-2011014735AM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797461351.3923063}, {"name": "ReunitedNeopets.png", "href": "./ReunitedNeopets.png", "thumb": "./thumbs/ReunitedNeopets.png", "folder": ".", "mtime": 1797461351.3883061}, {"name": "ReunitedNeopets.png", "href": "./Airiku Pet Page/ReunitedNeopets.png", "thumb": "./thumbs/Airiku Pet Page/ReunitedNeopets.png", "folder": "Airiku Pet Page", "mtime": 1797461351.383306}, {"name": "AirikuDifcovi_zps0t1qtuss.jpg", "href": "./Airiku Pet Page/AirikuDifcovi_zps0t1qtuss.jpg", "thumb": "./thumbs/Airiku Pet Page/AirikuDifcovi_zps0t1qtuss.jpg", "folder": "Airiku Pet Page", "mtime": 1797461351.380306}, {"name": "Airiku3_zps89c734e3.jpg", "href": "./Airiku Pet Page/Airiku3_zps89c734e3.jpg", "thumb": "./thumbs/Airiku Pet Page/Airiku3_zps89c734e3.jpg", "folder": "Airiku Pet Page", "mtime": 1797461351.379306}, {"name": "AirikuCower.jpg", "href": "./Airiku Pet Page/AirikuCower.jpg", "thumb": "./thumbs/Airiku Pet Page/AirikuCower.jpg", "folder": "Airiku Pet Page", "mtime": 1797461351.379306}, {"name": "Airiku2_zps8e1db02e.jpg", "href": "./Airiku Pet Page/Airiku2_zps8e1db02e.jpg", "thumb": "./thumbs/Airiku Pet Page/Airiku2_zps8e1db02e.jpg", "folder": "Airiku Pet Page", "mtime": 1797461351.3783062}, {"name": "66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "href": "./Airiku Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "thumb": "./thumbs/Airiku Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "folder": "Airiku Pet Page", "mtime": 1797461351.3783062}, {"name": "04-01-2011025908PM-1.jpg", "href": "./Airiku Pet Page/04-01-2011025908PM-1.jpg", "thumb": "./thumbs/Airiku Pet Page/04-01-2011025908PM-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797461351.3781273}, {"name": "04-01-2011120735AM-1-1.jpg", "href": "./Airiku Pet Page/04-01-2011120735AM-1-1.jpg", "thumb": "./thumbs/Airiku Pet Page/04-01-2011120735AM-1-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797461351.3781273}, {"name": "03-31-2011115509PM-1-1.jpg", "href": "./Airiku Pet Page/03-31-2011115509PM-1-1.jpg", "thumb": "./thumbs/Airiku Pet Page/03-31-2011115509PM-1-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797461351.3778863}];
     const FOLDERS = [".", "Airiku Pet Page", "Shisuke - Pet Page"];
     const PAGE_SIZE = 48;
+    const SIDEBAR_STORAGE_KEY = "repo_gallery_sidebar_collapsed";
 
+    const layout = document.getElementById("layout");
+    const toggleSidebarBtn = document.getElementById("toggle-sidebar");
     const folderList = document.getElementById("folder-list");
     const grid = document.getElementById("grid");
     const filter = document.getElementById("filter");
@@ -377,6 +414,25 @@
     let filteredItems = IMAGES.slice();
     let renderedCount = 0;
     let currentUrl = "";
+
+    function setSidebarCollapsed(collapsed) {
+      layout.classList.toggle("sidebar-collapsed", collapsed);
+      toggleSidebarBtn.setAttribute("aria-expanded", String(!collapsed));
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? "1" : "0");
+      } catch {}
+    }
+
+    try {
+      if (localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1") {
+        setSidebarCollapsed(true);
+      }
+    } catch {}
+
+    toggleSidebarBtn.addEventListener("click", () => {
+      const isCollapsed = layout.classList.contains("sidebar-collapsed");
+      setSidebarCollapsed(!isCollapsed);
+    });
 
     function countForFolder(folder) {
       if (folder === "ALL") return IMAGES.length;
