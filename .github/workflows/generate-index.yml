@@ -24,7 +24,7 @@ jobs:
       - name: Install python dependencies
         run: pip install -r "${{ env.SCRIPT_DIR }}/requirements.txt"
       - name: Create Index file
-        run: python3 "${{ env.SCRIPT_DIR }}/generate_index.py"
+        run: python3 "${{ env.SCRIPT_DIR }}/build_gallery.py"
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
         with:
