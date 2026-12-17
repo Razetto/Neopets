@@ -3,14 +3,12 @@
 import hashlib
 import json
 import os
-import re
 from pathlib import Path
 
 ROOT = Path(".")
 THUMBS_DIR = Path("thumbs")
 MANIFEST_PATH = THUMBS_DIR / "manifest.json"
-HTML_TEMPLATE_PATH = Path("scripts/gallery.template.html")
-OUTPUT_HTML_PATH = Path("index.html")
+GALLERY_JSON_PATH = Path("gallery-data.json")
 
 MAX_DEPTH = 2
 THUMB_MAX_WIDTH = 300
@@ -23,7 +21,7 @@ IGNORE = {
     "index.html",
     "gallery.css",
     "gallery.js",
-    "gallery.template.html",
+    "gallery-data.json",
 }
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"}
 PASSTHROUGH_EXTS = {".svg"}
@@ -200,40 +198,6 @@ def collect_images(
     return images
 
 
-def safe_json_for_script(obj: object) -> str:
-    # Prevent closing </script> tags inside embedded JSON
-    return json.dumps(obj).replace("</", "<\/")
-
-
-def render_html(images: list[dict], folders: list[str]) -> str:
-    if not HTML_TEMPLATE_PATH.exists():
-        raise FileNotFoundError(f"Missing HTML template: {HTML_TEMPLATE_PATH}")
-
-    template = HTML_TEMPLATE_PATH.read_text(encoding="utf-8")
-    payload = {
-        "images": images,
-        "folders": folders,
-        "pageSize": PAGE_SIZE,
-    }
-    data_script = (
-        '<script id="gallery-data">\n'
-        f"  window.GALLERY_DATA = {safe_json_for_script(payload)};\n"
-        "</script>"
-    )
-
-    rendered = template.replace("{{INITIAL_COUNT}}", str(len(images)))
-    rendered, count = re.subn(
-        r'<script id="gallery-data">.*?</script>',
-        lambda _: data_script,
-        rendered,
-        count=1,
-        flags=re.DOTALL,
-    )
-    if count == 0:
-        rendered = rendered.replace("<!-- GALLERY_DATA_SCRIPT -->", data_script, 1)
-    return rendered
-
-
 def main() -> None:
     old_manifest = load_manifest()
     new_manifest: dict[str, str] = {}
@@ -248,8 +212,14 @@ def main() -> None:
     folder_set = {"."} | collect_folders(ROOT, 1) | {img["folder"] for img in images}
     folders = sorted(folder_set)
 
-    html_out = render_html(images, folders)
-    OUTPUT_HTML_PATH.write_text(html_out, encoding="utf-8")
+    payload = {
+        "images": images,
+        "folders": folders,
+        "pageSize": PAGE_SIZE,
+    }
+    GALLERY_JSON_PATH.write_text(
+        json.dumps(payload, indent=2), encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":
