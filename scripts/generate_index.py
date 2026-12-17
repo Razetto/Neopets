@@ -117,6 +117,27 @@ def cleanup_orphaned_thumbs(valid_keys: set[str]) -> None:
                 pass
 
 
+def collect_folders(current: Path, depth: int) -> set[str]:
+    if depth > MAX_DEPTH:
+        return set()
+    try:
+        entries = list(os.scandir(current))
+    except PermissionError:
+        return set()
+
+    found: set[str] = set()
+    for entry in entries:
+        if entry.name in IGNORE or not entry.is_dir():
+            continue
+        rel_path = Path(entry.path)
+        rel_key = rel_path.as_posix().lstrip("./")
+        if rel_key and rel_key != ".":
+            found.add(rel_key)
+        if depth < MAX_DEPTH:
+            found.update(collect_folders(rel_path, depth + 1))
+    return found
+
+
 def collect_images(
     current: Path,
     depth: int,
@@ -176,7 +197,8 @@ save_manifest(new_manifest)
 # Most recent first
 images.sort(key=lambda item: item["mtime"], reverse=True)
 
-folders = sorted({img["folder"] for img in images})
+folder_set = {"."} | collect_folders(ROOT, 1) | {img["folder"] for img in images}
+folders = sorted(folder_set)
 images_json = json.dumps(images)
 folders_json = json.dumps(folders)
 
@@ -196,6 +218,7 @@ page = f"""<!doctype html>
       --text: #f3f4f6;
       --muted: #9ca3af;
       --accent: #1bb76e;
+      --danger: #ef4444;
     }}
 
     * {{
@@ -288,6 +311,16 @@ page = f"""<!doctype html>
       border-color: var(--accent);
     }}
 
+    .danger-btn {{
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }}
+
+    .danger-btn:hover {{
+      border-color: var(--danger);
+      background: rgba(239, 68, 68, 0.16);
+    }}
+
     .badge {{
       background: var(--accent);
       color: #0b1410;
@@ -342,14 +375,27 @@ page = f"""<!doctype html>
       pointer-events: none;
     }}
 
+    .sidebar-header {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 0 4px 10px;
+    }}
+
     .sidebar-title {{
       font-size: 0.75rem;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
-      padding: 0 4px 10px;
       font-weight: 700;
       white-space: nowrap;
+    }}
+
+    .delete-folder-btn {{
+      padding: 3px 8px;
+      font-size: 0.72rem;
+      border-radius: 6px;
     }}
 
     .folder-list {{
@@ -519,6 +565,7 @@ page = f"""<!doctype html>
       display: flex;
       gap: 8px;
       align-items: center;
+      flex-wrap: wrap;
     }}
 
     button, .link-btn {{
@@ -605,7 +652,10 @@ page = f"""<!doctype html>
 
   <div class="layout" id="layout">
     <aside>
-      <div class="sidebar-title">Folders</div>
+      <div class="sidebar-header">
+        <div class="sidebar-title">Folders</div>
+        <button type="button" class="danger-btn delete-folder-btn" id="delete-folder-btn" style="display:none;">🗑 Delete</button>
+      </div>
       <div class="folder-list" id="folder-list"></div>
     </aside>
 
@@ -624,6 +674,7 @@ page = f"""<!doctype html>
       <div class="modal-actions">
         <button id="copy-link" type="button">Copy Link</button>
         <a class="link-btn" id="open-raw" target="_blank" rel="noopener">Open Original</a>
+        <button class="danger-btn" id="delete-image-btn" type="button" style="display:none;">Delete</button>
         <button id="close-modal" type="button">Close</button>
       </div>
     </div>
@@ -639,7 +690,7 @@ page = f"""<!doctype html>
     </div>
     <div class="modal-body settings-body">
       <p style="margin:0;font-size:0.84rem;color:var(--muted);">
-        Enter a GitHub Personal Access Token with <strong>Contents (read &amp; write)</strong> access to commit new folders or images directly to <code>main</code>.
+        Enter a GitHub Personal Access Token with <strong>Contents (read &amp; write)</strong> access to commit changes directly to <code>main</code>.
       </p>
 
       <label style="font-size:0.8rem;color:var(--muted);">
@@ -686,6 +737,7 @@ page = f"""<!doctype html>
     const layout = document.getElementById("layout");
     const toggleSidebarBtn = document.getElementById("toggle-sidebar");
     const folderList = document.getElementById("folder-list");
+    const deleteFolderBtn = document.getElementById("delete-folder-btn");
     const grid = document.getElementById("grid");
     const filter = document.getElementById("filter");
     const count = document.getElementById("count");
@@ -696,6 +748,7 @@ page = f"""<!doctype html>
     const modalImg = document.getElementById("modal-img");
     const modalTitle = document.getElementById("modal-title");
     const openRaw = document.getElementById("open-raw");
+    const deleteImageBtn = document.getElementById("delete-image-btn");
     const copyBtn = document.getElementById("copy-link");
     const closeBtn = document.getElementById("close-modal");
 
@@ -719,6 +772,7 @@ page = f"""<!doctype html>
     let filteredItems = IMAGES.slice();
     let renderedCount = 0;
     let currentUrl = "";
+    let currentImageItem = null;
 
     function inferRepoFromUrl() {{
       const hostParts = window.location.hostname.split(".");
@@ -831,10 +885,21 @@ page = f"""<!doctype html>
       setSidebarCollapsed(!isCollapsed);
     }});
 
+    function syncFolderDeleteButton() {{
+      const allowed = Boolean(authState.hasAccess && authState.token);
+      const canDeleteSelectedFolder = allowed && activeFolder !== "ALL" && activeFolder !== ".";
+      deleteFolderBtn.style.display = canDeleteSelectedFolder ? "inline-block" : "none";
+      if (canDeleteSelectedFolder) {{
+        deleteFolderBtn.title = `Delete folder "${{activeFolder}}"`;
+      }}
+    }}
+
     function syncAccessUI() {{
       const allowed = Boolean(authState.hasAccess && authState.token);
       newFolderBtn.style.display = allowed ? "inline-block" : "none";
       uploadBtn.style.display = allowed ? "inline-block" : "none";
+      deleteImageBtn.style.display = allowed ? "inline-block" : "none";
+      syncFolderDeleteButton();
 
       if (allowed) {{
         accessStatusEl.textContent = authState.user
@@ -862,6 +927,21 @@ page = f"""<!doctype html>
         checkResultEl.style.color = "var(--muted)";
         checkResultEl.textContent = "Not verified yet.";
       }}
+    }}
+
+    function ghHeaders(jsonContent = false) {{
+      const headers = {{
+        Authorization: `Bearer ${{authState.token}}`,
+        Accept: "application/vnd.github+json"
+      }};
+      if (jsonContent) {{
+        headers["Content-Type"] = "application/json";
+      }}
+      return headers;
+    }}
+
+    function repoBaseUrl() {{
+      return `https://api.github.com/repos/${{encodeURIComponent(authState.owner)}}/${{encodeURIComponent(authState.repo)}}`;
     }}
 
     async function verifyRepoAccess(token, owner, repo) {{
@@ -1027,15 +1107,18 @@ page = f"""<!doctype html>
       return btoa(binary);
     }}
 
+    function ensureWriteAccess() {{
+      if (!authState.hasAccess || !authState.token) {{
+        populateSettingsForm();
+        settingsDialog.showModal();
+        throw new Error("Verify repository write access in Settings first.");
+      }}
+    }}
+
     async function getExistingFileSha(repoPath) {{
       const encodedPath = repoPath.split("/").map(encodeURIComponent).join("/");
-      const url = `https://api.github.com/repos/${{encodeURIComponent(authState.owner)}}/${{encodeURIComponent(authState.repo)}}/contents/${{encodedPath}}?ref=${{BRANCH}}`;
-      const res = await fetch(url, {{
-        headers: {{
-          Authorization: `Bearer ${{authState.token}}`,
-          Accept: "application/vnd.github+json"
-        }}
-      }});
+      const url = `${{repoBaseUrl()}}/contents/${{encodedPath}}?ref=${{encodeURIComponent(BRANCH)}}`;
+      const res = await fetch(url, {{ headers: ghHeaders(false) }});
       if (res.status === 404) return null;
       if (!res.ok) {{
         const err = await res.json().catch(() => ({{}}));
@@ -1046,16 +1129,12 @@ page = f"""<!doctype html>
     }}
 
     async function commitFile(repoPath, base64Content, message) {{
-      if (!authState.hasAccess || !authState.token) {{
-        populateSettingsForm();
-        settingsDialog.showModal();
-        throw new Error("Verify repository write access in Settings first.");
-      }}
+      ensureWriteAccess();
 
       const cleanPath = repoPath.replace(/^\\/+/, "");
       const sha = await getExistingFileSha(cleanPath);
       const encodedPath = cleanPath.split("/").map(encodeURIComponent).join("/");
-      const url = `https://api.github.com/repos/${{encodeURIComponent(authState.owner)}}/${{encodeURIComponent(authState.repo)}}/contents/${{encodedPath}}`;
+      const url = `${{repoBaseUrl()}}/contents/${{encodedPath}}`;
 
       const payload = {{
         message,
@@ -1066,11 +1145,7 @@ page = f"""<!doctype html>
 
       const res = await fetch(url, {{
         method: "PUT",
-        headers: {{
-          Authorization: `Bearer ${{authState.token}}`,
-          Accept: "application/vnd.github+json",
-          "Content-Type": "application/json"
-        }},
+        headers: ghHeaders(true),
         body: JSON.stringify(payload)
       }});
 
@@ -1079,6 +1154,147 @@ page = f"""<!doctype html>
         throw new Error(err.message || `Commit failed (${{res.status}})`);
       }}
       return res.json();
+    }}
+
+    async function deleteSingleFile(repoPath, message) {{
+      ensureWriteAccess();
+
+      const cleanPath = repoPath.replace(/^\\/+/, "");
+      const sha = await getExistingFileSha(cleanPath);
+      if (!sha) {{
+        throw new Error(`File "${{cleanPath}}" was not found on branch "${{BRANCH}}".`);
+      }}
+
+      const encodedPath = cleanPath.split("/").map(encodeURIComponent).join("/");
+      const url = `${{repoBaseUrl()}}/contents/${{encodedPath}}`;
+
+      const res = await fetch(url, {{
+        method: "DELETE",
+        headers: ghHeaders(true),
+        body: JSON.stringify({{
+          message,
+          sha,
+          branch: BRANCH
+        }})
+      }});
+
+      if (!res.ok) {{
+        const err = await res.json().catch(() => ({{}}));
+        throw new Error(err.message || `Delete failed (${{res.status}})`);
+      }}
+      return res.json();
+    }}
+
+    async function deleteFolderRecursive(folderPath, message) {{
+      ensureWriteAccess();
+
+      const cleanFolder = folderPath.trim().replace(/^\\/+|\\/+$/g, "");
+      if (!cleanFolder || cleanFolder === ".") {{
+        throw new Error("Cannot delete the root folder.");
+      }}
+
+      // 1. Get latest commit SHA on BRANCH
+      const refRes = await fetch(
+        `${{repoBaseUrl()}}/git/ref/heads/${{encodeURIComponent(BRANCH)}}`,
+        {{ headers: ghHeaders(false) }}
+      );
+      if (!refRes.ok) {{
+        const err = await refRes.json().catch(() => ({{}}));
+        throw new Error(err.message || `Failed to read branch ref (${{refRes.status}})`);
+      }}
+      const refData = await refRes.json();
+      const latestCommitSha = refData.object && refData.object.sha;
+      if (!latestCommitSha) {{
+        throw new Error("Could not determine latest commit SHA.");
+      }}
+
+      // 2. Get base commit tree SHA
+      const commitRes = await fetch(
+        `${{repoBaseUrl()}}/git/commits/${{encodeURIComponent(latestCommitSha)}}`,
+        {{ headers: ghHeaders(false) }}
+      );
+      if (!commitRes.ok) {{
+        const err = await commitRes.json().catch(() => ({{}}));
+        throw new Error(err.message || `Failed to read commit (${{commitRes.status}})`);
+      }}
+      const commitData = await commitRes.json();
+      const baseTreeSha = commitData.tree && commitData.tree.sha;
+      if (!baseTreeSha) {{
+        throw new Error("Could not determine base tree SHA.");
+      }}
+
+      // 3. Fetch recursive tree and find all blobs under `${{cleanFolder}}/`
+      const treeRes = await fetch(
+        `${{repoBaseUrl()}}/git/trees/${{encodeURIComponent(baseTreeSha)}}?recursive=1`,
+        {{ headers: ghHeaders(false) }}
+      );
+      if (!treeRes.ok) {{
+        const err = await treeRes.json().catch(() => ({{}}));
+        throw new Error(err.message || `Failed to list repository tree (${{treeRes.status}})`);
+      }}
+      const treeData = await treeRes.json();
+      const prefix = `${{cleanFolder}}/`;
+      const targets = (treeData.tree || []).filter(
+        entry => entry.type === "blob" && typeof entry.path === "string" && entry.path.startsWith(prefix)
+      );
+
+      if (!targets.length) {{
+        throw new Error(`No files found inside folder "${{cleanFolder}}".`);
+      }}
+
+      // 4. Create new tree with sha: null for every file in the folder
+      const newTreeRes = await fetch(`${{repoBaseUrl()}}/git/trees`, {{
+        method: "POST",
+        headers: ghHeaders(true),
+        body: JSON.stringify({{
+          base_tree: baseTreeSha,
+          tree: targets.map(entry => ({{
+            path: entry.path,
+            mode: entry.mode || "100644",
+            type: "blob",
+            sha: null
+          }}))
+        }})
+      }});
+      if (!newTreeRes.ok) {{
+        const err = await newTreeRes.json().catch(() => ({{}}));
+        throw new Error(err.message || `Failed to create updated tree (${{newTreeRes.status}})`);
+      }}
+      const newTreeData = await newTreeRes.json();
+
+      // 5. Create commit and advance branch ref
+      const createCommitRes = await fetch(`${{repoBaseUrl()}}/git/commits`, {{
+        method: "POST",
+        headers: ghHeaders(true),
+        body: JSON.stringify({{
+          message,
+          tree: newTreeData.sha,
+          parents: [latestCommitSha]
+        }})
+      }});
+      if (!createCommitRes.ok) {{
+        const err = await createCommitRes.json().catch(() => ({{}}));
+        throw new Error(err.message || `Failed to create commit (${{createCommitRes.status}})`);
+      }}
+      const createdCommit = await createCommitRes.json();
+
+      const updateRefRes = await fetch(
+        `${{repoBaseUrl()}}/git/refs/heads/${{encodeURIComponent(BRANCH)}}`,
+        {{
+          method: "PATCH",
+          headers: ghHeaders(true),
+          body: JSON.stringify({{
+            sha: createdCommit.sha,
+            force: false
+          }})
+        }}
+      );
+      if (!updateRefRes.ok) {{
+        const err = await updateRefRes.json().catch(() => ({{}}));
+        throw new Error(err.message || `Failed to update branch ref (${{updateRefRes.status}})`);
+      }}
+
+      return targets.length;
     }}
 
     newFolderBtn.addEventListener("click", async () => {{
@@ -1092,6 +1308,31 @@ page = f"""<!doctype html>
         alert(`Created folder "${{folderName}}". GitHub Actions will rebuild the gallery shortly.`);
       }} catch (err) {{
         alert(`Error: ${{err.message}}`);
+      }}
+    }});
+
+    deleteFolderBtn.addEventListener("click", async () => {{
+      if (!activeFolder || activeFolder === "ALL" || activeFolder === ".") return;
+      const folderToDelete = activeFolder;
+      const matchingCount = IMAGES.filter(img => img.folder === folderToDelete).length;
+      const confirmed = confirm(
+        `Delete folder "${{folderToDelete}}" and all files inside it${{matchingCount ? ` (${{matchingCount}} image(s) shown in gallery)` : ""}}?`
+      );
+      if (!confirmed) return;
+
+      deleteFolderBtn.disabled = true;
+      try {{
+        const deletedCount = await deleteFolderRecursive(
+          folderToDelete,
+          `Delete folder ${{folderToDelete}}`
+        );
+        activeFolder = "ALL";
+        syncFolderDeleteButton();
+        alert(`Deleted ${{deletedCount}} file(s) in "${{folderToDelete}}". GitHub Actions will update the gallery shortly.`);
+      }} catch (err) {{
+        alert(`Folder delete failed: ${{err.message}}`);
+      }} finally {{
+        deleteFolderBtn.disabled = false;
       }}
     }});
 
@@ -1136,6 +1377,7 @@ page = f"""<!doctype html>
 
     function buildFolderButtons() {{
       folderList.innerHTML = "";
+      syncFolderDeleteButton();
 
       const entries = ["ALL", ...FOLDERS];
       for (const folder of entries) {{
@@ -1165,6 +1407,7 @@ page = f"""<!doctype html>
         <div class="subcaption">${{item.folder === "." ? "/" : item.folder}}</div>
       `;
       card.addEventListener("click", () => {{
+        currentImageItem = item;
         currentUrl = new URL(item.href, window.location.href).href;
         modalImg.src = item.href;
         modalImg.alt = item.name;
@@ -1175,6 +1418,25 @@ page = f"""<!doctype html>
       }});
       return card;
     }}
+
+    deleteImageBtn.addEventListener("click", async () => {{
+      if (!currentImageItem) return;
+      const repoPath = currentImageItem.href.replace(/^\\.\\//, "");
+      const confirmed = confirm(`Delete "${{repoPath}}" from ${{BRANCH}}?`);
+      if (!confirmed) return;
+
+      deleteImageBtn.disabled = true;
+      try {{
+        await deleteSingleFile(repoPath, `Delete ${{repoPath}}`);
+        dialog.close();
+        currentImageItem = null;
+        alert(`Deleted "${{repoPath}}". GitHub Actions will update the gallery shortly.`);
+      }} catch (err) {{
+        alert(`Delete failed: ${{err.message}}`);
+      }} finally {{
+        deleteImageBtn.disabled = false;
+      }}
+    }});
 
     function updatePager() {{
       const total = filteredItems.length;
