@@ -219,6 +219,7 @@ page = f"""<!doctype html>
       --muted: #9ca3af;
       --accent: #1bb76e;
       --danger: #ef4444;
+      --warn: #f59e0b;
     }}
 
     * {{
@@ -284,6 +285,91 @@ page = f"""<!doctype html>
       border-color: var(--accent);
       color: #6ee7b7;
       background: rgba(27, 183, 110, 0.14);
+    }}
+
+    .workflow-box {{
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.76rem;
+    }}
+
+    .workflow-box.visible {{
+      display: inline-flex;
+    }}
+
+    .workflow-tag {{
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      white-space: nowrap;
+    }}
+
+    .workflow-tag.running {{
+      border-color: rgba(245, 158, 11, 0.55);
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.14);
+    }}
+
+    .workflow-tag.success {{
+      border-color: rgba(27, 183, 110, 0.55);
+      color: #6ee7b7;
+      background: rgba(27, 183, 110, 0.14);
+    }}
+
+    .workflow-tag.failed {{
+      border-color: rgba(239, 68, 68, 0.65);
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.18);
+    }}
+
+    .progress-track {{
+      position: relative;
+      width: 92px;
+      height: 7px;
+      border-radius: 999px;
+      background: #0e0f12;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: none;
+    }}
+
+    .progress-track.active {{
+      display: block;
+    }}
+
+    .progress-bar {{
+      position: absolute;
+      top: 0;
+      left: -40%;
+      width: 40%;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--warn);
+      animation: progress-indeterminate 1.25s infinite ease-in-out;
+    }}
+
+    @keyframes progress-indeterminate {{
+      0% {{
+        left: -40%;
+      }}
+      100% {{
+        left: 100%;
+      }}
+    }}
+
+    .mini-btn {{
+      padding: 3px 8px;
+      font-size: 0.72rem;
+      border-radius: 6px;
     }}
 
     .sidebar-toggle,
@@ -392,8 +478,14 @@ page = f"""<!doctype html>
       white-space: nowrap;
     }}
 
-    .delete-folder-btn {{
-      padding: 3px 8px;
+    .folder-controls {{
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }}
+
+    .folder-action-btn {{
+      padding: 3px 7px;
       font-size: 0.72rem;
       border-radius: 6px;
     }}
@@ -640,6 +732,14 @@ page = f"""<!doctype html>
 
     <div class="header-controls">
       <div class="header-actions">
+        <div class="workflow-box" id="workflow-box" title="Latest GitHub Actions workflow status">
+          <span class="workflow-tag" id="workflow-tag">Actions: Idle</span>
+          <div class="progress-track" id="workflow-progress-track">
+            <div class="progress-bar"></div>
+          </div>
+          <button type="button" class="mini-btn" id="refresh-workflow-btn" title="Refresh workflow status">↻</button>
+          <button type="button" class="danger-btn mini-btn" id="rerun-workflow-btn" style="display:none;">Re-run</button>
+        </div>
         <span class="access-pill" id="access-status">Read-only</span>
         <button type="button" class="action-btn" id="open-settings">⚙️ Settings</button>
         <button type="button" class="action-btn" id="open-new-folder" style="display:none;">+ Folder</button>
@@ -654,7 +754,10 @@ page = f"""<!doctype html>
     <aside>
       <div class="sidebar-header">
         <div class="sidebar-title">Folders</div>
-        <button type="button" class="danger-btn delete-folder-btn" id="delete-folder-btn" style="display:none;">🗑 Delete</button>
+        <div class="folder-controls">
+          <button type="button" class="folder-action-btn" id="rename-folder-btn" style="display:none;">✏️ Rename</button>
+          <button type="button" class="danger-btn folder-action-btn" id="delete-folder-btn" style="display:none;">🗑 Delete</button>
+        </div>
       </div>
       <div class="folder-list" id="folder-list"></div>
     </aside>
@@ -674,6 +777,7 @@ page = f"""<!doctype html>
       <div class="modal-actions">
         <button id="copy-link" type="button">Copy Link</button>
         <a class="link-btn" id="open-raw" target="_blank" rel="noopener">Open Original</a>
+        <button id="rename-image-btn" type="button" style="display:none;">Rename</button>
         <button class="danger-btn" id="delete-image-btn" type="button" style="display:none;">Delete</button>
         <button id="close-modal" type="button">Close</button>
       </div>
@@ -690,7 +794,7 @@ page = f"""<!doctype html>
     </div>
     <div class="modal-body settings-body">
       <p style="margin:0;font-size:0.84rem;color:var(--muted);">
-        Enter a GitHub Personal Access Token with <strong>Contents (read &amp; write)</strong> access to commit changes directly to <code>main</code>.
+        Enter a GitHub Personal Access Token with <strong>Contents (read &amp; write)</strong> and <strong>Actions (read &amp; write)</strong> access to commit changes and monitor/re-run workflows on <code>main</code>.
       </p>
 
       <label style="font-size:0.8rem;color:var(--muted);">
@@ -737,6 +841,7 @@ page = f"""<!doctype html>
     const layout = document.getElementById("layout");
     const toggleSidebarBtn = document.getElementById("toggle-sidebar");
     const folderList = document.getElementById("folder-list");
+    const renameFolderBtn = document.getElementById("rename-folder-btn");
     const deleteFolderBtn = document.getElementById("delete-folder-btn");
     const grid = document.getElementById("grid");
     const filter = document.getElementById("filter");
@@ -748,9 +853,16 @@ page = f"""<!doctype html>
     const modalImg = document.getElementById("modal-img");
     const modalTitle = document.getElementById("modal-title");
     const openRaw = document.getElementById("open-raw");
+    const renameImageBtn = document.getElementById("rename-image-btn");
     const deleteImageBtn = document.getElementById("delete-image-btn");
     const copyBtn = document.getElementById("copy-link");
     const closeBtn = document.getElementById("close-modal");
+
+    const workflowBox = document.getElementById("workflow-box");
+    const workflowTag = document.getElementById("workflow-tag");
+    const workflowProgressTrack = document.getElementById("workflow-progress-track");
+    const refreshWorkflowBtn = document.getElementById("refresh-workflow-btn");
+    const rerunWorkflowBtn = document.getElementById("rerun-workflow-btn");
 
     const settingsDialog = document.getElementById("settings-dialog");
     const openSettingsBtn = document.getElementById("open-settings");
@@ -773,6 +885,8 @@ page = f"""<!doctype html>
     let renderedCount = 0;
     let currentUrl = "";
     let currentImageItem = null;
+    let latestRun = null;
+    let workflowPollTimer = null;
 
     function inferRepoFromUrl() {{
       const hostParts = window.location.hostname.split(".");
@@ -885,11 +999,156 @@ page = f"""<!doctype html>
       setSidebarCollapsed(!isCollapsed);
     }});
 
-    function syncFolderDeleteButton() {{
+    function stopWorkflowPolling() {{
+      if (workflowPollTimer) {{
+        clearInterval(workflowPollTimer);
+        workflowPollTimer = null;
+      }}
+    }}
+
+    function ensureWorkflowPolling(isRunning) {{
+      stopWorkflowPolling();
+      if (isRunning && authState.token && authState.owner && authState.repo) {{
+        workflowPollTimer = setInterval(() => {{
+          fetchLatestWorkflowRun(false);
+        }}, 5000);
+      }}
+    }}
+
+    function renderWorkflowUI(run) {{
+      const canUseActions = Boolean(authState.token && authState.owner && authState.repo);
+      workflowBox.classList.toggle("visible", canUseActions);
+      if (!canUseActions) {{
+        stopWorkflowPolling();
+        return;
+      }}
+
+      workflowTag.classList.remove("running", "success", "failed");
+      workflowProgressTrack.classList.remove("active");
+      rerunWorkflowBtn.style.display = "none";
+
+      if (!run) {{
+        workflowTag.textContent = "Actions: No runs";
+        workflowBox.title = `No workflow runs found on branch "${{BRANCH}}"`;
+        ensureWorkflowPolling(false);
+        return;
+      }}
+
+      const runLabel = run.name || "Workflow";
+      const runNum = run.run_number ? `#${{run.run_number}}` : "";
+      workflowBox.title = `${{runLabel}} ${{runNum}} (${{run.status}}${{run.conclusion ? ": " + run.conclusion : ""}})`;
+
+      if (run.status === "queued" || run.status === "in_progress") {{
+        const stateText = run.status === "queued" ? "Queued" : "Building";
+        workflowTag.textContent = `${{stateText}} ${{runNum}}`;
+        workflowTag.classList.add("running");
+        workflowProgressTrack.classList.add("active");
+        ensureWorkflowPolling(true);
+        return;
+      }}
+
+      ensureWorkflowPolling(false);
+
+      if (run.conclusion === "failure" || run.conclusion === "timed_out" || run.conclusion === "startup_failure") {{
+        workflowTag.textContent = `Failed ${{runNum}}`;
+        workflowTag.classList.add("failed");
+        rerunWorkflowBtn.style.display = "inline-block";
+        rerunWorkflowBtn.disabled = false;
+        rerunWorkflowBtn.textContent = "Re-run";
+      }} else if (run.conclusion === "success") {{
+        workflowTag.textContent = `Success ${{runNum}}`;
+        workflowTag.classList.add("success");
+      }} else {{
+        const label = run.conclusion || run.status || "Done";
+        workflowTag.textContent = `${{label}} ${{runNum}}`;
+        if (authState.hasAccess) {{
+          rerunWorkflowBtn.style.display = "inline-block";
+          rerunWorkflowBtn.disabled = false;
+          rerunWorkflowBtn.textContent = "Re-run";
+        }}
+      }}
+    }}
+
+    async function fetchLatestWorkflowRun(showErrorInTag = false) {{
+      if (!authState.token || !authState.owner || !authState.repo) {{
+        renderWorkflowUI(null);
+        return;
+      }}
+
+      const url = `${{repoBaseUrl()}}/actions/runs?branch=${{encodeURIComponent(BRANCH)}}&per_page=1`;
+      try {{
+        const res = await fetch(url, {{ headers: ghHeaders(false) }});
+        if (!res.ok) {{
+          if (showErrorInTag) {{
+            workflowTag.classList.remove("running", "success");
+            workflowTag.classList.add("failed");
+            workflowTag.textContent = `Actions (${{res.status}})`;
+          }}
+          return;
+        }}
+        const data = await res.json();
+        const runs = Array.isArray(data.workflow_runs) ? data.workflow_runs : [];
+        latestRun = runs[0] || null;
+        renderWorkflowUI(latestRun);
+      }} catch {{
+        if (showErrorInTag) {{
+          workflowTag.classList.remove("running", "success");
+          workflowTag.classList.add("failed");
+          workflowTag.textContent = "Actions error";
+        }}
+      }}
+    }}
+
+    async function rerunLatestWorkflow() {{
+      if (!latestRun || !latestRun.id) {{
+        await fetchLatestWorkflowRun(true);
+        if (!latestRun || !latestRun.id) {{
+          alert("No workflow run available to re-run.");
+          return;
+        }}
+      }}
+
+      rerunWorkflowBtn.disabled = true;
+      rerunWorkflowBtn.textContent = "Starting...";
+
+      try {{
+        const res = await fetch(
+          `${{repoBaseUrl()}}/actions/runs/${{encodeURIComponent(latestRun.id)}}/rerun`,
+          {{
+            method: "POST",
+            headers: ghHeaders(true)
+          }}
+        );
+        if (!res.ok) {{
+          const err = await res.json().catch(() => ({{}}));
+          throw new Error(err.message || `Re-run failed (${{res.status}})`);
+        }}
+
+        workflowTag.classList.remove("failed", "success");
+        workflowTag.classList.add("running");
+        workflowTag.textContent = "Queued...";
+        workflowProgressTrack.classList.add("active");
+        rerunWorkflowBtn.style.display = "none";
+
+        setTimeout(() => fetchLatestWorkflowRun(false), 1200);
+        ensureWorkflowPolling(true);
+      }} catch (err) {{
+        alert(`Re-run failed: ${{err.message}}`);
+        rerunWorkflowBtn.disabled = false;
+        rerunWorkflowBtn.textContent = "Re-run";
+      }}
+    }}
+
+    refreshWorkflowBtn.addEventListener("click", () => fetchLatestWorkflowRun(true));
+    rerunWorkflowBtn.addEventListener("click", rerunLatestWorkflow);
+
+    function syncFolderActionButtons() {{
       const allowed = Boolean(authState.hasAccess && authState.token);
-      const canDeleteSelectedFolder = allowed && activeFolder !== "ALL" && activeFolder !== ".";
-      deleteFolderBtn.style.display = canDeleteSelectedFolder ? "inline-block" : "none";
-      if (canDeleteSelectedFolder) {{
+      const canModifySelectedFolder = allowed && activeFolder !== "ALL" && activeFolder !== ".";
+      renameFolderBtn.style.display = canModifySelectedFolder ? "inline-block" : "none";
+      deleteFolderBtn.style.display = canModifySelectedFolder ? "inline-block" : "none";
+      if (canModifySelectedFolder) {{
+        renameFolderBtn.title = `Rename folder "${{activeFolder}}"`;
         deleteFolderBtn.title = `Delete folder "${{activeFolder}}"`;
       }}
     }}
@@ -898,8 +1157,10 @@ page = f"""<!doctype html>
       const allowed = Boolean(authState.hasAccess && authState.token);
       newFolderBtn.style.display = allowed ? "inline-block" : "none";
       uploadBtn.style.display = allowed ? "inline-block" : "none";
+      renameImageBtn.style.display = allowed ? "inline-block" : "none";
       deleteImageBtn.style.display = allowed ? "inline-block" : "none";
-      syncFolderDeleteButton();
+      syncFolderActionButtons();
+      renderWorkflowUI(latestRun);
 
       if (allowed) {{
         accessStatusEl.textContent = authState.user
@@ -1046,6 +1307,7 @@ page = f"""<!doctype html>
         }};
         saveAuthState(authState);
         syncAccessUI();
+        await fetchLatestWorkflowRun(false);
 
         checkResultEl.style.color = result.ok ? "#6ee7b7" : "#fca5a5";
         checkResultEl.textContent = result.message;
@@ -1088,12 +1350,14 @@ page = f"""<!doctype html>
       }};
       saveAuthState(authState);
       syncAccessUI();
+      fetchLatestWorkflowRun(false);
       settingsDialog.close();
     }});
 
     clearSettingsBtn.addEventListener("click", () => {{
       clearStoredAuthState();
       authState = defaultAuthState();
+      latestRun = null;
       populateSettingsForm();
       syncAccessUI();
     }});
@@ -1115,7 +1379,17 @@ page = f"""<!doctype html>
       }}
     }}
 
-    async function getExistingFileSha(repoPath) {{
+    function notifyWorkflowStarted() {{
+      workflowTag.classList.remove("failed", "success");
+      workflowTag.classList.add("running");
+      workflowTag.textContent = "Queued...";
+      workflowProgressTrack.classList.add("active");
+      rerunWorkflowBtn.style.display = "none";
+      setTimeout(() => fetchLatestWorkflowRun(false), 1500);
+      ensureWorkflowPolling(true);
+    }}
+
+    async function getExistingFile(repoPath) {{
       const encodedPath = repoPath.split("/").map(encodeURIComponent).join("/");
       const url = `${{repoBaseUrl()}}/contents/${{encodedPath}}?ref=${{encodeURIComponent(BRANCH)}}`;
       const res = await fetch(url, {{ headers: ghHeaders(false) }});
@@ -1124,8 +1398,12 @@ page = f"""<!doctype html>
         const err = await res.json().catch(() => ({{}}));
         throw new Error(err.message || `File lookup failed (${{res.status}})`);
       }}
-      const data = await res.json();
-      return data.sha || null;
+      return res.json();
+    }}
+
+    async function getExistingFileSha(repoPath) {{
+      const data = await getExistingFile(repoPath);
+      return data ? (data.sha || null) : null;
     }}
 
     async function commitFile(repoPath, base64Content, message) {{
@@ -1185,15 +1463,46 @@ page = f"""<!doctype html>
       return res.json();
     }}
 
-    async function deleteFolderRecursive(folderPath, message) {{
+    async function renameSingleFile(oldPath, newPath, message) {{
       ensureWriteAccess();
 
-      const cleanFolder = folderPath.trim().replace(/^\\/+|\\/+$/g, "");
-      if (!cleanFolder || cleanFolder === ".") {{
-        throw new Error("Cannot delete the root folder.");
+      const cleanOld = oldPath.replace(/^\\/+/, "");
+      const cleanNew = newPath.replace(/^\\/+/, "");
+      if (cleanOld === cleanNew) {{
+        throw new Error("New file name is the same as the current name.");
       }}
 
-      // 1. Get latest commit SHA on BRANCH
+      const existingTarget = await getExistingFileSha(cleanNew);
+      if (existingTarget) {{
+        throw new Error(`Target file "${{cleanNew}}" already exists.`);
+      }}
+
+      const oldFile = await getExistingFile(cleanOld);
+      if (!oldFile || !oldFile.sha) {{
+        throw new Error(`File "${{cleanOld}}" was not found on branch "${{BRANCH}}".`);
+      }}
+
+      let base64Content = "";
+      if (typeof oldFile.content === "string" && oldFile.content.length > 0) {{
+        base64Content = oldFile.content.replace(/\\n/g, "");
+      }} else {{
+        const blobRes = await fetch(
+          `${{repoBaseUrl()}}/git/blobs/${{encodeURIComponent(oldFile.sha)}}`,
+          {{ headers: ghHeaders(false) }}
+        );
+        if (!blobRes.ok) {{
+          const err = await blobRes.json().catch(() => ({{}}));
+          throw new Error(err.message || `Failed to read blob (${{blobRes.status}})`);
+        }}
+        const blobData = await blobRes.json();
+        base64Content = (blobData.content || "").replace(/\\n/g, "");
+      }}
+
+      await commitFile(cleanNew, base64Content, message);
+      await deleteSingleFile(cleanOld, message);
+    }}
+
+    async function getBranchTreeSnapshot() {{
       const refRes = await fetch(
         `${{repoBaseUrl()}}/git/ref/heads/${{encodeURIComponent(BRANCH)}}`,
         {{ headers: ghHeaders(false) }}
@@ -1208,7 +1517,6 @@ page = f"""<!doctype html>
         throw new Error("Could not determine latest commit SHA.");
       }}
 
-      // 2. Get base commit tree SHA
       const commitRes = await fetch(
         `${{repoBaseUrl()}}/git/commits/${{encodeURIComponent(latestCommitSha)}}`,
         {{ headers: ghHeaders(false) }}
@@ -1223,7 +1531,6 @@ page = f"""<!doctype html>
         throw new Error("Could not determine base tree SHA.");
       }}
 
-      // 3. Fetch recursive tree and find all blobs under `${{cleanFolder}}/`
       const treeRes = await fetch(
         `${{repoBaseUrl()}}/git/trees/${{encodeURIComponent(baseTreeSha)}}?recursive=1`,
         {{ headers: ghHeaders(false) }}
@@ -1233,27 +1540,21 @@ page = f"""<!doctype html>
         throw new Error(err.message || `Failed to list repository tree (${{treeRes.status}})`);
       }}
       const treeData = await treeRes.json();
-      const prefix = `${{cleanFolder}}/`;
-      const targets = (treeData.tree || []).filter(
-        entry => entry.type === "blob" && typeof entry.path === "string" && entry.path.startsWith(prefix)
-      );
 
-      if (!targets.length) {{
-        throw new Error(`No files found inside folder "${{cleanFolder}}".`);
-      }}
+      return {{
+        latestCommitSha,
+        baseTreeSha,
+        entries: treeData.tree || []
+      }};
+    }}
 
-      // 4. Create new tree with sha: null for every file in the folder
+    async function commitTreeChanges(baseTreeSha, latestCommitSha, treeEntries, message) {{
       const newTreeRes = await fetch(`${{repoBaseUrl()}}/git/trees`, {{
         method: "POST",
         headers: ghHeaders(true),
         body: JSON.stringify({{
           base_tree: baseTreeSha,
-          tree: targets.map(entry => ({{
-            path: entry.path,
-            mode: entry.mode || "100644",
-            type: "blob",
-            sha: null
-          }}))
+          tree: treeEntries
         }})
       }});
       if (!newTreeRes.ok) {{
@@ -1262,7 +1563,6 @@ page = f"""<!doctype html>
       }}
       const newTreeData = await newTreeRes.json();
 
-      // 5. Create commit and advance branch ref
       const createCommitRes = await fetch(`${{repoBaseUrl()}}/git/commits`, {{
         method: "POST",
         headers: ghHeaders(true),
@@ -1293,7 +1593,91 @@ page = f"""<!doctype html>
         const err = await updateRefRes.json().catch(() => ({{}}));
         throw new Error(err.message || `Failed to update branch ref (${{updateRefRes.status}})`);
       }}
+    }}
 
+    async function deleteFolderRecursive(folderPath, message) {{
+      ensureWriteAccess();
+
+      const cleanFolder = folderPath.trim().replace(/^\\/+|\\/+$/g, "");
+      if (!cleanFolder || cleanFolder === ".") {{
+        throw new Error("Cannot delete the root folder.");
+      }}
+
+      const snapshot = await getBranchTreeSnapshot();
+      const prefix = `${{cleanFolder}}/`;
+      const targets = snapshot.entries.filter(
+        entry => entry.type === "blob" && typeof entry.path === "string" && entry.path.startsWith(prefix)
+      );
+
+      if (!targets.length) {{
+        throw new Error(`No files found inside folder "${{cleanFolder}}".`);
+      }}
+
+      const treeChanges = targets.map(entry => ({{
+        path: entry.path,
+        mode: entry.mode || "100644",
+        type: "blob",
+        sha: null
+      }}));
+
+      await commitTreeChanges(snapshot.baseTreeSha, snapshot.latestCommitSha, treeChanges, message);
+      return targets.length;
+    }}
+
+    async function renameFolderRecursive(oldFolderPath, newFolderPath, message) {{
+      ensureWriteAccess();
+
+      const cleanOld = oldFolderPath.trim().replace(/^\\/+|\\/+$/g, "");
+      const cleanNew = newFolderPath.trim().replace(/^\\/+|\\/+$/g, "");
+      if (!cleanOld || cleanOld === ".") {{
+        throw new Error("Cannot rename the root folder.");
+      }}
+      if (!cleanNew || cleanNew === ".") {{
+        throw new Error("Enter a valid target folder name.");
+      }}
+      if (cleanOld === cleanNew) {{
+        throw new Error("New folder name is the same as the current name.");
+      }}
+
+      const snapshot = await getBranchTreeSnapshot();
+      const oldPrefix = `${{cleanOld}}/`;
+      const newPrefix = `${{cleanNew}}/`;
+      const targets = snapshot.entries.filter(
+        entry => entry.type === "blob" && typeof entry.path === "string" && entry.path.startsWith(oldPrefix)
+      );
+
+      if (!targets.length) {{
+        throw new Error(`No files found inside folder "${{cleanOld}}".`);
+      }}
+
+      const existingNewPaths = new Set(
+        snapshot.entries
+          .filter(entry => entry.type === "blob" && typeof entry.path === "string")
+          .map(entry => entry.path)
+      );
+
+      const treeChanges = [];
+      for (const entry of targets) {{
+        const suffix = entry.path.slice(oldPrefix.length);
+        const destPath = `${{newPrefix}}${{suffix}}`;
+        if (existingNewPaths.has(destPath)) {{
+          throw new Error(`Target file "${{destPath}}" already exists.`);
+        }}
+        treeChanges.push({{
+          path: destPath,
+          mode: entry.mode || "100644",
+          type: "blob",
+          sha: entry.sha
+        }});
+        treeChanges.push({{
+          path: entry.path,
+          mode: entry.mode || "100644",
+          type: "blob",
+          sha: null
+        }});
+      }}
+
+      await commitTreeChanges(snapshot.baseTreeSha, snapshot.latestCommitSha, treeChanges, message);
       return targets.length;
     }}
 
@@ -1305,9 +1689,36 @@ page = f"""<!doctype html>
 
       try {{
         await commitFile(`${{folderName}}/.gitkeep`, "", `Create folder ${{folderName}}`);
+        notifyWorkflowStarted();
         alert(`Created folder "${{folderName}}". GitHub Actions will rebuild the gallery shortly.`);
       }} catch (err) {{
         alert(`Error: ${{err.message}}`);
+      }}
+    }});
+
+    renameFolderBtn.addEventListener("click", async () => {{
+      if (!activeFolder || activeFolder === "ALL" || activeFolder === ".") return;
+      const folderToRename = activeFolder;
+      const rawNewName = prompt(`Rename folder "${{folderToRename}}" to:`, folderToRename);
+      if (!rawNewName) return;
+      const newFolderName = rawNewName.trim().replace(/^\\/+|\\/+$/g, "");
+      if (!newFolderName || newFolderName === folderToRename) return;
+
+      renameFolderBtn.disabled = true;
+      try {{
+        const movedCount = await renameFolderRecursive(
+          folderToRename,
+          newFolderName,
+          `Rename folder ${{folderToRename}} to ${{newFolderName}}`
+        );
+        activeFolder = newFolderName;
+        syncFolderActionButtons();
+        notifyWorkflowStarted();
+        alert(`Renamed "${{folderToRename}}" to "${{newFolderName}}" (${{movedCount}} file(s)). GitHub Actions will update the gallery shortly.`);
+      }} catch (err) {{
+        alert(`Folder rename failed: ${{err.message}}`);
+      }} finally {{
+        renameFolderBtn.disabled = false;
       }}
     }});
 
@@ -1327,7 +1738,8 @@ page = f"""<!doctype html>
           `Delete folder ${{folderToDelete}}`
         );
         activeFolder = "ALL";
-        syncFolderDeleteButton();
+        syncFolderActionButtons();
+        notifyWorkflowStarted();
         alert(`Deleted ${{deletedCount}} file(s) in "${{folderToDelete}}". GitHub Actions will update the gallery shortly.`);
       }} catch (err) {{
         alert(`Folder delete failed: ${{err.message}}`);
@@ -1364,6 +1776,7 @@ page = f"""<!doctype html>
           const destPath = cleanFolder ? `${{cleanFolder}}/${{file.name}}` : file.name;
           await commitFile(destPath, b64, `Upload ${{destPath}}`);
         }}
+        notifyWorkflowStarted();
         alert(`Uploaded ${{files.length}} file(s). GitHub Actions will update the gallery shortly.`);
       }} catch (err) {{
         alert(`Upload failed: ${{err.message}}`);
@@ -1377,7 +1790,7 @@ page = f"""<!doctype html>
 
     function buildFolderButtons() {{
       folderList.innerHTML = "";
-      syncFolderDeleteButton();
+      syncFolderActionButtons();
 
       const entries = ["ALL", ...FOLDERS];
       for (const folder of entries) {{
@@ -1419,6 +1832,47 @@ page = f"""<!doctype html>
       return card;
     }}
 
+    renameImageBtn.addEventListener("click", async () => {{
+      if (!currentImageItem) return;
+      const oldRepoPath = currentImageItem.href.replace(/^\\.\\//, "");
+      const currentName = currentImageItem.name;
+      const dotIdx = currentName.lastIndexOf(".");
+      const oldExt = dotIdx > 0 ? currentName.slice(dotIdx) : "";
+
+      const rawNewName = prompt(`Rename "${{currentName}}" to:`, currentName);
+      if (!rawNewName) return;
+      let cleanNewName = rawNewName.trim().replace(/^\\/+|\\/+$/g, "");
+      if (!cleanNewName) return;
+
+      if (cleanNewName.includes("/")) {{
+        alert("Enter a file name without slashes to rename within the current folder.");
+        return;
+      }}
+
+      if (oldExt && !cleanNewName.includes(".")) {{
+        cleanNewName += oldExt;
+      }}
+
+      const folderPrefix = currentImageItem.folder && currentImageItem.folder !== "."
+        ? `${{currentImageItem.folder}}/`
+        : "";
+      const newRepoPath = `${{folderPrefix}}${{cleanNewName}}`;
+      if (newRepoPath === oldRepoPath) return;
+
+      renameImageBtn.disabled = true;
+      try {{
+        await renameSingleFile(oldRepoPath, newRepoPath, `Rename ${{oldRepoPath}} to ${{newRepoPath}}`);
+        dialog.close();
+        currentImageItem = null;
+        notifyWorkflowStarted();
+        alert(`Renamed "${{oldRepoPath}}" to "${{newRepoPath}}". GitHub Actions will update the gallery shortly.`);
+      }} catch (err) {{
+        alert(`Rename failed: ${{err.message}}`);
+      }} finally {{
+        renameImageBtn.disabled = false;
+      }}
+    }});
+
     deleteImageBtn.addEventListener("click", async () => {{
       if (!currentImageItem) return;
       const repoPath = currentImageItem.href.replace(/^\\.\\//, "");
@@ -1430,6 +1884,7 @@ page = f"""<!doctype html>
         await deleteSingleFile(repoPath, `Delete ${{repoPath}}`);
         dialog.close();
         currentImageItem = null;
+        notifyWorkflowStarted();
         alert(`Deleted "${{repoPath}}". GitHub Actions will update the gallery shortly.`);
       }} catch (err) {{
         alert(`Delete failed: ${{err.message}}`);
@@ -1499,6 +1954,7 @@ page = f"""<!doctype html>
     syncAccessUI();
     buildFolderButtons();
     applyFilters();
+    fetchLatestWorkflowRun(false);
   </script>
 </body>
 </html>
