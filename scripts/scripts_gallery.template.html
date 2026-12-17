@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Image Gallery</title>
+  <link rel="stylesheet" href="./gallery.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <button type="button" class="sidebar-toggle" id="toggle-sidebar" aria-expanded="true">☰ Folders</button>
+      <span>Image Gallery</span>
+      <span class="badge" id="count">{{INITIAL_COUNT}}</span>
+      <span class="current-path" id="current-folder">All Folders</span>
+    </div>
+
+    <div class="header-controls">
+      <div class="header-actions">
+        <div class="workflow-box" id="workflow-box" title="Latest GitHub Actions workflow status">
+          <span class="workflow-tag" id="workflow-tag">Actions: Idle</span>
+          <div class="progress-track" id="workflow-progress-track">
+            <div class="progress-bar"></div>
+          </div>
+          <button type="button" class="mini-btn" id="refresh-workflow-btn" title="Refresh workflow status">↻</button>
+          <button type="button" class="danger-btn mini-btn" id="rerun-workflow-btn" style="display:none;">Re-run</button>
+        </div>
+        <span class="access-pill" id="access-status">Read-only</span>
+        <button type="button" class="action-btn" id="open-settings">⚙️ Settings</button>
+        <button type="button" class="action-btn" id="open-new-folder" style="display:none;">+ Folder</button>
+        <button type="button" class="action-btn primary" id="open-upload" style="display:none;">⬆ Upload</button>
+        <input type="file" id="file-input" accept="image/*" multiple hidden>
+      </div>
+      <input class="search" id="filter" type="search" placeholder="Filter by filename or folder...">
+    </div>
+  </header>
+
+  <div class="layout" id="layout">
+    <aside>
+      <div class="sidebar-header">
+        <div class="sidebar-title">Folders</div>
+        <div class="folder-controls">
+          <button type="button" class="folder-action-btn" id="rename-folder-btn" style="display:none;">✏️ Rename</button>
+          <button type="button" class="danger-btn folder-action-btn" id="delete-folder-btn" style="display:none;">🗑 Delete</button>
+        </div>
+      </div>
+      <div class="folder-list" id="folder-list"></div>
+    </aside>
+
+    <main>
+      <div class="grid" id="grid"></div>
+      <div class="pager" id="pager">
+        <button class="load-more-btn" id="load-more" type="button">Load More</button>
+        <div class="pager-status" id="pager-status"></div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="lightbox">
+    <div class="modal-head">
+      <span id="modal-title"></span>
+      <div class="modal-actions">
+        <button id="copy-link" type="button">Copy Link</button>
+        <a class="link-btn" id="open-raw" target="_blank" rel="noopener">Open Original</a>
+        <button id="rename-image-btn" type="button" style="display:none;">Rename</button>
+        <button class="danger-btn" id="delete-image-btn" type="button" style="display:none;">Delete</button>
+        <button id="close-modal" type="button">Close</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <img id="modal-img" alt="">
+    </div>
+  </dialog>
+
+  <dialog id="settings-dialog">
+    <div class="modal-head">
+      <span>Gallery Settings &amp; Repository Access</span>
+      <button type="button" id="close-settings">Close</button>
+    </div>
+    <div class="modal-body settings-body">
+      <p class="settings-note">
+        Enter a GitHub Personal Access Token with <strong>Contents (read &amp; write)</strong> and <strong>Actions (read &amp; write)</strong> access to commit changes and monitor/re-run workflows on <code>main</code>.
+      </p>
+
+      <label class="field-label">
+        GitHub Token
+        <input id="pat-input" type="password" class="search field-input" placeholder="github_pat_... or ghp_...">
+      </label>
+
+      <div class="two-col">
+        <label class="field-label">
+          Repo Owner
+          <input id="repo-owner-input" type="text" class="search field-input" placeholder="owner">
+        </label>
+        <label class="field-label">
+          Repo Name
+          <input id="repo-name-input" type="text" class="search field-input" placeholder="repo">
+        </label>
+      </div>
+
+      <label class="checkbox-row">
+        <input id="public-computer-checkbox" type="checkbox" checked>
+        <span>Public computer (store in <code>sessionStorage</code> instead of <code>localStorage</code>)</span>
+      </label>
+
+      <div id="check-result" class="check-result"></div>
+
+      <div class="modal-footer-actions">
+        <button type="button" id="clear-settings">Clear Saved</button>
+        <div class="modal-footer-group">
+          <button type="button" id="check-access-btn">Check Access</button>
+          <button type="button" id="save-settings-btn">Save</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- GALLERY_DATA_SCRIPT -->
+  <script src="./gallery.js"></script>
+</body>
+</html>
