@@ -14,6 +14,7 @@
       --text: #f3f4f6;
       --muted: #9ca3af;
       --accent: #1bb76e;
+      --danger: #ef4444;
     }
 
     * {
@@ -106,6 +107,16 @@
       border-color: var(--accent);
     }
 
+    .danger-btn {
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+
+    .danger-btn:hover {
+      border-color: var(--danger);
+      background: rgba(239, 68, 68, 0.16);
+    }
+
     .badge {
       background: var(--accent);
       color: #0b1410;
@@ -160,14 +171,27 @@
       pointer-events: none;
     }
 
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 0 4px 10px;
+    }
+
     .sidebar-title {
       font-size: 0.75rem;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
-      padding: 0 4px 10px;
       font-weight: 700;
       white-space: nowrap;
+    }
+
+    .delete-folder-btn {
+      padding: 3px 8px;
+      font-size: 0.72rem;
+      border-radius: 6px;
     }
 
     .folder-list {
@@ -337,6 +361,7 @@
       display: flex;
       gap: 8px;
       align-items: center;
+      flex-wrap: wrap;
     }
 
     button, .link-btn {
@@ -423,7 +448,10 @@
 
   <div class="layout" id="layout">
     <aside>
-      <div class="sidebar-title">Folders</div>
+      <div class="sidebar-header">
+        <div class="sidebar-title">Folders</div>
+        <button type="button" class="danger-btn delete-folder-btn" id="delete-folder-btn" style="display:none;">🗑 Delete</button>
+      </div>
       <div class="folder-list" id="folder-list"></div>
     </aside>
 
@@ -442,6 +470,7 @@
       <div class="modal-actions">
         <button id="copy-link" type="button">Copy Link</button>
         <a class="link-btn" id="open-raw" target="_blank" rel="noopener">Open Original</a>
+        <button class="danger-btn" id="delete-image-btn" type="button" style="display:none;">Delete</button>
         <button id="close-modal" type="button">Close</button>
       </div>
     </div>
@@ -457,7 +486,7 @@
     </div>
     <div class="modal-body settings-body">
       <p style="margin:0;font-size:0.84rem;color:var(--muted);">
-        Enter a GitHub Personal Access Token with <strong>Contents (read &amp; write)</strong> access to commit new folders or images directly to <code>main</code>.
+        Enter a GitHub Personal Access Token with <strong>Contents (read &amp; write)</strong> access to commit changes directly to <code>main</code>.
       </p>
 
       <label style="font-size:0.8rem;color:var(--muted);">
@@ -494,8 +523,8 @@
   </dialog>
 
   <script>
-    const IMAGES = [{"name": "02-25-2012122102AM-1-1-1.jpg", "href": "./Shisuke and Airiku - Photobucket/02-25-2012122102AM-1-1-1.jpg", "thumb": "./thumbs/Shisuke and Airiku - Photobucket/02-25-2012122102AM-1-1-1.jpg", "folder": "Shisuke and Airiku - Photobucket", "mtime": 1797463183.8657928}, {"name": "shisuke2.png", "href": "./Shisuke - Pet Page/shisuke2.png", "thumb": "./thumbs/Shisuke - Pet Page/shisuke2.png", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8657928}, {"name": "aprilysus.jpg", "href": "./Shisuke - Pet Page/aprilysus.jpg", "thumb": "./thumbs/Shisuke - Pet Page/aprilysus.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8657928}, {"name": "shisukes1.png", "href": "./Shisuke - Pet Page/shisukes1.png", "thumb": "./thumbs/Shisuke - Pet Page/shisukes1.png", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8657928}, {"name": "akanexlysus.png", "href": "./Shisuke - Pet Page/akanexlysus.png", "thumb": "./thumbs/Shisuke - Pet Page/akanexlysus.png", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8647928}, {"name": "akaneshisuke.png", "href": "./Shisuke - Pet Page/akaneshisuke.png", "thumb": "./thumbs/Shisuke - Pet Page/akaneshisuke.png", "folder": "Shisuke - Pet Page", "mtime": 1797463183.863793}, {"name": "Shisuke3_zps7e74de80.png", "href": "./Shisuke - Pet Page/Shisuke3_zps7e74de80.png", "thumb": "./thumbs/Shisuke - Pet Page/Shisuke3_zps7e74de80.png", "folder": "Shisuke - Pet Page", "mtime": 1797463183.863793}, {"name": "ReunitedNeopets.png", "href": "./Shisuke - Pet Page/ReunitedNeopets.png", "thumb": "./thumbs/Shisuke - Pet Page/ReunitedNeopets.png", "folder": "Shisuke - Pet Page", "mtime": 1797463183.863793}, {"name": "Jack_zpsc88bb0a1.png", "href": "./Shisuke - Pet Page/Jack_zpsc88bb0a1.png", "thumb": "./thumbs/Shisuke - Pet Page/Jack_zpsc88bb0a1.png", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8607929}, {"name": "Optimized-03-04-2011014735AM-1.jpg", "href": "./Shisuke - Pet Page/Optimized-03-04-2011014735AM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Optimized-03-04-2011014735AM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8607929}, {"name": "Optimized-S.jpg", "href": "./Shisuke - Pet Page/Optimized-S.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Optimized-S.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8607929}, {"name": "Airiku2_zps8e1db02e.jpg", "href": "./Shisuke - Pet Page/Airiku2_zps8e1db02e.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Airiku2_zps8e1db02e.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.858793}, {"name": "66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "href": "./Shisuke - Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.858793}, {"name": "03-23-2011051117PM-2-1.jpg", "href": "./Shisuke - Pet Page/03-23-2011051117PM-2-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-23-2011051117PM-2-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.857793}, {"name": "03-11-2012080012PM-1.jpg", "href": "./Shisuke - Pet Page/03-11-2012080012PM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-11-2012080012PM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.857793}, {"name": "03-08-2011112709PM (1).jpg", "href": "./Shisuke - Pet Page/03-08-2011112709PM (1).jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-08-2011112709PM (1).jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8567932}, {"name": "03-08-2011112617PM.jpg", "href": "./Shisuke - Pet Page/03-08-2011112617PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-08-2011112617PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8567932}, {"name": "03-07-2011052006PM-1.jpg", "href": "./Shisuke - Pet Page/03-07-2011052006PM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-07-2011052006PM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8557932}, {"name": "03-05-2011084641PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084641PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084641PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8557932}, {"name": "03-05-2011084540PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084540PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084540PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8547933}, {"name": "03-05-2011084505PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084505PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084505PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8547933}, {"name": "03-05-2011084337PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084337PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084337PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8537931}, {"name": "03-05-2011084253PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084253PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084253PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8537931}, {"name": "ReunitedNeopets2.png", "href": "./ReunitedNeopets2.png", "thumb": "./thumbs/ReunitedNeopets2.png", "folder": ".", "mtime": 1797463183.8527932}, {"name": "03-04-2011014735AM-1.jpg", "href": "./Shisuke - Pet Page/03-04-2011014735AM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-04-2011014735AM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797463183.8527932}, {"name": "ReunitedNeopets.png", "href": "./ReunitedNeopets.png", "thumb": "./thumbs/ReunitedNeopets.png", "folder": ".", "mtime": 1797463183.8497934}, {"name": "ReunitedNeopets.png", "href": "./Airiku Pet Page/ReunitedNeopets.png", "thumb": "./thumbs/Airiku Pet Page/ReunitedNeopets.png", "folder": "Airiku Pet Page", "mtime": 1797463183.8457937}, {"name": "AirikuDifcovi_zps0t1qtuss.jpg", "href": "./Airiku Pet Page/AirikuDifcovi_zps0t1qtuss.jpg", "thumb": "./thumbs/Airiku Pet Page/AirikuDifcovi_zps0t1qtuss.jpg", "folder": "Airiku Pet Page", "mtime": 1797463183.8437936}, {"name": "Airiku3_zps89c734e3.jpg", "href": "./Airiku Pet Page/Airiku3_zps89c734e3.jpg", "thumb": "./thumbs/Airiku Pet Page/Airiku3_zps89c734e3.jpg", "folder": "Airiku Pet Page", "mtime": 1797463183.8427937}, {"name": "AirikuCower.jpg", "href": "./Airiku Pet Page/AirikuCower.jpg", "thumb": "./thumbs/Airiku Pet Page/AirikuCower.jpg", "folder": "Airiku Pet Page", "mtime": 1797463183.8427937}, {"name": "Airiku2_zps8e1db02e.jpg", "href": "./Airiku Pet Page/Airiku2_zps8e1db02e.jpg", "thumb": "./thumbs/Airiku Pet Page/Airiku2_zps8e1db02e.jpg", "folder": "Airiku Pet Page", "mtime": 1797463183.8417938}, {"name": "66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "href": "./Airiku Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "thumb": "./thumbs/Airiku Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "folder": "Airiku Pet Page", "mtime": 1797463183.8417938}, {"name": "04-01-2011025908PM-1.jpg", "href": "./Airiku Pet Page/04-01-2011025908PM-1.jpg", "thumb": "./thumbs/Airiku Pet Page/04-01-2011025908PM-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797463183.8413265}, {"name": "04-01-2011120735AM-1-1.jpg", "href": "./Airiku Pet Page/04-01-2011120735AM-1-1.jpg", "thumb": "./thumbs/Airiku Pet Page/04-01-2011120735AM-1-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797463183.8413265}, {"name": "03-31-2011115509PM-1-1.jpg", "href": "./Airiku Pet Page/03-31-2011115509PM-1-1.jpg", "thumb": "./thumbs/Airiku Pet Page/03-31-2011115509PM-1-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797463183.8411393}];
-    const FOLDERS = [".", "Airiku Pet Page", "Shisuke - Pet Page", "Shisuke and Airiku - Photobucket"];
+    const IMAGES = [{"name": "shisukes1.png", "href": "./Shisuke - Pet Page/shisukes1.png", "thumb": "./thumbs/Shisuke - Pet Page/shisukes1.png", "folder": "Shisuke - Pet Page", "mtime": 1797465622.634349}, {"name": "02-25-2012122102AM-1-1-1.jpg", "href": "./Shisuke and Airiku - Photobucket/02-25-2012122102AM-1-1-1.jpg", "thumb": "./thumbs/Shisuke and Airiku - Photobucket/02-25-2012122102AM-1-1-1.jpg", "folder": "Shisuke and Airiku - Photobucket", "mtime": 1797465622.634349}, {"name": "shisuke2.png", "href": "./Shisuke - Pet Page/shisuke2.png", "thumb": "./thumbs/Shisuke - Pet Page/shisuke2.png", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6333492}, {"name": "akanexlysus.png", "href": "./Shisuke - Pet Page/akanexlysus.png", "thumb": "./thumbs/Shisuke - Pet Page/akanexlysus.png", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6333492}, {"name": "aprilysus.jpg", "href": "./Shisuke - Pet Page/aprilysus.jpg", "thumb": "./thumbs/Shisuke - Pet Page/aprilysus.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6333492}, {"name": "Shisuke3_zps7e74de80.png", "href": "./Shisuke - Pet Page/Shisuke3_zps7e74de80.png", "thumb": "./thumbs/Shisuke - Pet Page/Shisuke3_zps7e74de80.png", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6323493}, {"name": "akaneshisuke.png", "href": "./Shisuke - Pet Page/akaneshisuke.png", "thumb": "./thumbs/Shisuke - Pet Page/akaneshisuke.png", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6323493}, {"name": "ReunitedNeopets.png", "href": "./Shisuke - Pet Page/ReunitedNeopets.png", "thumb": "./thumbs/Shisuke - Pet Page/ReunitedNeopets.png", "folder": "Shisuke - Pet Page", "mtime": 1797465622.631349}, {"name": "Optimized-03-04-2011014735AM-1.jpg", "href": "./Shisuke - Pet Page/Optimized-03-04-2011014735AM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Optimized-03-04-2011014735AM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6293492}, {"name": "Optimized-S.jpg", "href": "./Shisuke - Pet Page/Optimized-S.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Optimized-S.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6293492}, {"name": "Jack_zpsc88bb0a1.png", "href": "./Shisuke - Pet Page/Jack_zpsc88bb0a1.png", "thumb": "./thumbs/Shisuke - Pet Page/Jack_zpsc88bb0a1.png", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6293492}, {"name": "Airiku2_zps8e1db02e.jpg", "href": "./Shisuke - Pet Page/Airiku2_zps8e1db02e.jpg", "thumb": "./thumbs/Shisuke - Pet Page/Airiku2_zps8e1db02e.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6273491}, {"name": "66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "href": "./Shisuke - Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6273491}, {"name": "03-11-2012080012PM-1.jpg", "href": "./Shisuke - Pet Page/03-11-2012080012PM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-11-2012080012PM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6263492}, {"name": "03-23-2011051117PM-2-1.jpg", "href": "./Shisuke - Pet Page/03-23-2011051117PM-2-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-23-2011051117PM-2-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6263492}, {"name": "03-08-2011112709PM (1).jpg", "href": "./Shisuke - Pet Page/03-08-2011112709PM (1).jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-08-2011112709PM (1).jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6263492}, {"name": "03-08-2011112617PM.jpg", "href": "./Shisuke - Pet Page/03-08-2011112617PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-08-2011112617PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6253493}, {"name": "03-05-2011084641PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084641PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084641PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.624349}, {"name": "03-07-2011052006PM-1.jpg", "href": "./Shisuke - Pet Page/03-07-2011052006PM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-07-2011052006PM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.624349}, {"name": "03-05-2011084540PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084540PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084540PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6233492}, {"name": "03-05-2011084337PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084337PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084337PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6233492}, {"name": "03-05-2011084505PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084505PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084505PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6233492}, {"name": "03-05-2011084253PM.jpg", "href": "./Shisuke - Pet Page/03-05-2011084253PM.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-05-2011084253PM.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.6225996}, {"name": "03-04-2011014735AM-1.jpg", "href": "./Shisuke - Pet Page/03-04-2011014735AM-1.jpg", "thumb": "./thumbs/Shisuke - Pet Page/03-04-2011014735AM-1.jpg", "folder": "Shisuke - Pet Page", "mtime": 1797465622.621349}, {"name": "ReunitedNeopets2.png", "href": "./ReunitedNeopets2.png", "thumb": "./thumbs/ReunitedNeopets2.png", "folder": ".", "mtime": 1797465622.621349}, {"name": "ReunitedNeopets.png", "href": "./ReunitedNeopets.png", "thumb": "./thumbs/ReunitedNeopets.png", "folder": ".", "mtime": 1797465622.618349}, {"name": "ReunitedNeopets.png", "href": "./Airiku Pet Page/ReunitedNeopets.png", "thumb": "./thumbs/Airiku Pet Page/ReunitedNeopets.png", "folder": "Airiku Pet Page", "mtime": 1797465622.615349}, {"name": "AirikuDifcovi_zps0t1qtuss.jpg", "href": "./Airiku Pet Page/AirikuDifcovi_zps0t1qtuss.jpg", "thumb": "./thumbs/Airiku Pet Page/AirikuDifcovi_zps0t1qtuss.jpg", "folder": "Airiku Pet Page", "mtime": 1797465622.6133492}, {"name": "AirikuCower.jpg", "href": "./Airiku Pet Page/AirikuCower.jpg", "thumb": "./thumbs/Airiku Pet Page/AirikuCower.jpg", "folder": "Airiku Pet Page", "mtime": 1797465622.6123493}, {"name": "Airiku3_zps89c734e3.jpg", "href": "./Airiku Pet Page/Airiku3_zps89c734e3.jpg", "thumb": "./thumbs/Airiku Pet Page/Airiku3_zps89c734e3.jpg", "folder": "Airiku Pet Page", "mtime": 1797465622.6123493}, {"name": "Airiku2_zps8e1db02e.jpg", "href": "./Airiku Pet Page/Airiku2_zps8e1db02e.jpg", "thumb": "./thumbs/Airiku Pet Page/Airiku2_zps8e1db02e.jpg", "folder": "Airiku Pet Page", "mtime": 1797465622.611349}, {"name": "66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "href": "./Airiku Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "thumb": "./thumbs/Airiku Pet Page/66f24a59-70ef-4bdb-9f9d-3bb2c760cf25_zpsa3452fb1.jpg", "folder": "Airiku Pet Page", "mtime": 1797465622.611349}, {"name": "04-01-2011025908PM-1.jpg", "href": "./Airiku Pet Page/04-01-2011025908PM-1.jpg", "thumb": "./thumbs/Airiku Pet Page/04-01-2011025908PM-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797465622.6112723}, {"name": "04-01-2011120735AM-1-1.jpg", "href": "./Airiku Pet Page/04-01-2011120735AM-1-1.jpg", "thumb": "./thumbs/Airiku Pet Page/04-01-2011120735AM-1-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797465622.6112723}, {"name": "03-31-2011115509PM-1-1.jpg", "href": "./Airiku Pet Page/03-31-2011115509PM-1-1.jpg", "thumb": "./thumbs/Airiku Pet Page/03-31-2011115509PM-1-1.jpg", "folder": "Airiku Pet Page", "mtime": 1797465622.6110137}];
+    const FOLDERS = [".", "Airiku Pet Page", "Shisuke - Pet Page", "Shisuke and Airiku - Photobucket", "test"];
     const PAGE_SIZE = 48;
     const SIDEBAR_STORAGE_KEY = "repo_gallery_sidebar_collapsed";
     const BRANCH = "main";
@@ -504,6 +533,7 @@
     const layout = document.getElementById("layout");
     const toggleSidebarBtn = document.getElementById("toggle-sidebar");
     const folderList = document.getElementById("folder-list");
+    const deleteFolderBtn = document.getElementById("delete-folder-btn");
     const grid = document.getElementById("grid");
     const filter = document.getElementById("filter");
     const count = document.getElementById("count");
@@ -514,6 +544,7 @@
     const modalImg = document.getElementById("modal-img");
     const modalTitle = document.getElementById("modal-title");
     const openRaw = document.getElementById("open-raw");
+    const deleteImageBtn = document.getElementById("delete-image-btn");
     const copyBtn = document.getElementById("copy-link");
     const closeBtn = document.getElementById("close-modal");
 
@@ -537,6 +568,7 @@
     let filteredItems = IMAGES.slice();
     let renderedCount = 0;
     let currentUrl = "";
+    let currentImageItem = null;
 
     function inferRepoFromUrl() {
       const hostParts = window.location.hostname.split(".");
@@ -649,10 +681,21 @@
       setSidebarCollapsed(!isCollapsed);
     });
 
+    function syncFolderDeleteButton() {
+      const allowed = Boolean(authState.hasAccess && authState.token);
+      const canDeleteSelectedFolder = allowed && activeFolder !== "ALL" && activeFolder !== ".";
+      deleteFolderBtn.style.display = canDeleteSelectedFolder ? "inline-block" : "none";
+      if (canDeleteSelectedFolder) {
+        deleteFolderBtn.title = `Delete folder "${activeFolder}"`;
+      }
+    }
+
     function syncAccessUI() {
       const allowed = Boolean(authState.hasAccess && authState.token);
       newFolderBtn.style.display = allowed ? "inline-block" : "none";
       uploadBtn.style.display = allowed ? "inline-block" : "none";
+      deleteImageBtn.style.display = allowed ? "inline-block" : "none";
+      syncFolderDeleteButton();
 
       if (allowed) {
         accessStatusEl.textContent = authState.user
@@ -680,6 +723,21 @@
         checkResultEl.style.color = "var(--muted)";
         checkResultEl.textContent = "Not verified yet.";
       }
+    }
+
+    function ghHeaders(jsonContent = false) {
+      const headers = {
+        Authorization: `Bearer ${authState.token}`,
+        Accept: "application/vnd.github+json"
+      };
+      if (jsonContent) {
+        headers["Content-Type"] = "application/json";
+      }
+      return headers;
+    }
+
+    function repoBaseUrl() {
+      return `https://api.github.com/repos/${encodeURIComponent(authState.owner)}/${encodeURIComponent(authState.repo)}`;
     }
 
     async function verifyRepoAccess(token, owner, repo) {
@@ -845,15 +903,18 @@
       return btoa(binary);
     }
 
+    function ensureWriteAccess() {
+      if (!authState.hasAccess || !authState.token) {
+        populateSettingsForm();
+        settingsDialog.showModal();
+        throw new Error("Verify repository write access in Settings first.");
+      }
+    }
+
     async function getExistingFileSha(repoPath) {
       const encodedPath = repoPath.split("/").map(encodeURIComponent).join("/");
-      const url = `https://api.github.com/repos/${encodeURIComponent(authState.owner)}/${encodeURIComponent(authState.repo)}/contents/${encodedPath}?ref=${BRANCH}`;
-      const res = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${authState.token}`,
-          Accept: "application/vnd.github+json"
-        }
-      });
+      const url = `${repoBaseUrl()}/contents/${encodedPath}?ref=${encodeURIComponent(BRANCH)}`;
+      const res = await fetch(url, { headers: ghHeaders(false) });
       if (res.status === 404) return null;
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -864,16 +925,12 @@
     }
 
     async function commitFile(repoPath, base64Content, message) {
-      if (!authState.hasAccess || !authState.token) {
-        populateSettingsForm();
-        settingsDialog.showModal();
-        throw new Error("Verify repository write access in Settings first.");
-      }
+      ensureWriteAccess();
 
       const cleanPath = repoPath.replace(/^\/+/, "");
       const sha = await getExistingFileSha(cleanPath);
       const encodedPath = cleanPath.split("/").map(encodeURIComponent).join("/");
-      const url = `https://api.github.com/repos/${encodeURIComponent(authState.owner)}/${encodeURIComponent(authState.repo)}/contents/${encodedPath}`;
+      const url = `${repoBaseUrl()}/contents/${encodedPath}`;
 
       const payload = {
         message,
@@ -884,11 +941,7 @@
 
       const res = await fetch(url, {
         method: "PUT",
-        headers: {
-          Authorization: `Bearer ${authState.token}`,
-          Accept: "application/vnd.github+json",
-          "Content-Type": "application/json"
-        },
+        headers: ghHeaders(true),
         body: JSON.stringify(payload)
       });
 
@@ -897,6 +950,147 @@
         throw new Error(err.message || `Commit failed (${res.status})`);
       }
       return res.json();
+    }
+
+    async function deleteSingleFile(repoPath, message) {
+      ensureWriteAccess();
+
+      const cleanPath = repoPath.replace(/^\/+/, "");
+      const sha = await getExistingFileSha(cleanPath);
+      if (!sha) {
+        throw new Error(`File "${cleanPath}" was not found on branch "${BRANCH}".`);
+      }
+
+      const encodedPath = cleanPath.split("/").map(encodeURIComponent).join("/");
+      const url = `${repoBaseUrl()}/contents/${encodedPath}`;
+
+      const res = await fetch(url, {
+        method: "DELETE",
+        headers: ghHeaders(true),
+        body: JSON.stringify({
+          message,
+          sha,
+          branch: BRANCH
+        })
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || `Delete failed (${res.status})`);
+      }
+      return res.json();
+    }
+
+    async function deleteFolderRecursive(folderPath, message) {
+      ensureWriteAccess();
+
+      const cleanFolder = folderPath.trim().replace(/^\/+|\/+$/g, "");
+      if (!cleanFolder || cleanFolder === ".") {
+        throw new Error("Cannot delete the root folder.");
+      }
+
+      // 1. Get latest commit SHA on BRANCH
+      const refRes = await fetch(
+        `${repoBaseUrl()}/git/ref/heads/${encodeURIComponent(BRANCH)}`,
+        { headers: ghHeaders(false) }
+      );
+      if (!refRes.ok) {
+        const err = await refRes.json().catch(() => ({}));
+        throw new Error(err.message || `Failed to read branch ref (${refRes.status})`);
+      }
+      const refData = await refRes.json();
+      const latestCommitSha = refData.object && refData.object.sha;
+      if (!latestCommitSha) {
+        throw new Error("Could not determine latest commit SHA.");
+      }
+
+      // 2. Get base commit tree SHA
+      const commitRes = await fetch(
+        `${repoBaseUrl()}/git/commits/${encodeURIComponent(latestCommitSha)}`,
+        { headers: ghHeaders(false) }
+      );
+      if (!commitRes.ok) {
+        const err = await commitRes.json().catch(() => ({}));
+        throw new Error(err.message || `Failed to read commit (${commitRes.status})`);
+      }
+      const commitData = await commitRes.json();
+      const baseTreeSha = commitData.tree && commitData.tree.sha;
+      if (!baseTreeSha) {
+        throw new Error("Could not determine base tree SHA.");
+      }
+
+      // 3. Fetch recursive tree and find all blobs under `${cleanFolder}/`
+      const treeRes = await fetch(
+        `${repoBaseUrl()}/git/trees/${encodeURIComponent(baseTreeSha)}?recursive=1`,
+        { headers: ghHeaders(false) }
+      );
+      if (!treeRes.ok) {
+        const err = await treeRes.json().catch(() => ({}));
+        throw new Error(err.message || `Failed to list repository tree (${treeRes.status})`);
+      }
+      const treeData = await treeRes.json();
+      const prefix = `${cleanFolder}/`;
+      const targets = (treeData.tree || []).filter(
+        entry => entry.type === "blob" && typeof entry.path === "string" && entry.path.startsWith(prefix)
+      );
+
+      if (!targets.length) {
+        throw new Error(`No files found inside folder "${cleanFolder}".`);
+      }
+
+      // 4. Create new tree with sha: null for every file in the folder
+      const newTreeRes = await fetch(`${repoBaseUrl()}/git/trees`, {
+        method: "POST",
+        headers: ghHeaders(true),
+        body: JSON.stringify({
+          base_tree: baseTreeSha,
+          tree: targets.map(entry => ({
+            path: entry.path,
+            mode: entry.mode || "100644",
+            type: "blob",
+            sha: null
+          }))
+        })
+      });
+      if (!newTreeRes.ok) {
+        const err = await newTreeRes.json().catch(() => ({}));
+        throw new Error(err.message || `Failed to create updated tree (${newTreeRes.status})`);
+      }
+      const newTreeData = await newTreeRes.json();
+
+      // 5. Create commit and advance branch ref
+      const createCommitRes = await fetch(`${repoBaseUrl()}/git/commits`, {
+        method: "POST",
+        headers: ghHeaders(true),
+        body: JSON.stringify({
+          message,
+          tree: newTreeData.sha,
+          parents: [latestCommitSha]
+        })
+      });
+      if (!createCommitRes.ok) {
+        const err = await createCommitRes.json().catch(() => ({}));
+        throw new Error(err.message || `Failed to create commit (${createCommitRes.status})`);
+      }
+      const createdCommit = await createCommitRes.json();
+
+      const updateRefRes = await fetch(
+        `${repoBaseUrl()}/git/refs/heads/${encodeURIComponent(BRANCH)}`,
+        {
+          method: "PATCH",
+          headers: ghHeaders(true),
+          body: JSON.stringify({
+            sha: createdCommit.sha,
+            force: false
+          })
+        }
+      );
+      if (!updateRefRes.ok) {
+        const err = await updateRefRes.json().catch(() => ({}));
+        throw new Error(err.message || `Failed to update branch ref (${updateRefRes.status})`);
+      }
+
+      return targets.length;
     }
 
     newFolderBtn.addEventListener("click", async () => {
@@ -910,6 +1104,31 @@
         alert(`Created folder "${folderName}". GitHub Actions will rebuild the gallery shortly.`);
       } catch (err) {
         alert(`Error: ${err.message}`);
+      }
+    });
+
+    deleteFolderBtn.addEventListener("click", async () => {
+      if (!activeFolder || activeFolder === "ALL" || activeFolder === ".") return;
+      const folderToDelete = activeFolder;
+      const matchingCount = IMAGES.filter(img => img.folder === folderToDelete).length;
+      const confirmed = confirm(
+        `Delete folder "${folderToDelete}" and all files inside it${matchingCount ? ` (${matchingCount} image(s) shown in gallery)` : ""}?`
+      );
+      if (!confirmed) return;
+
+      deleteFolderBtn.disabled = true;
+      try {
+        const deletedCount = await deleteFolderRecursive(
+          folderToDelete,
+          `Delete folder ${folderToDelete}`
+        );
+        activeFolder = "ALL";
+        syncFolderDeleteButton();
+        alert(`Deleted ${deletedCount} file(s) in "${folderToDelete}". GitHub Actions will update the gallery shortly.`);
+      } catch (err) {
+        alert(`Folder delete failed: ${err.message}`);
+      } finally {
+        deleteFolderBtn.disabled = false;
       }
     });
 
@@ -954,6 +1173,7 @@
 
     function buildFolderButtons() {
       folderList.innerHTML = "";
+      syncFolderDeleteButton();
 
       const entries = ["ALL", ...FOLDERS];
       for (const folder of entries) {
@@ -983,6 +1203,7 @@
         <div class="subcaption">${item.folder === "." ? "/" : item.folder}</div>
       `;
       card.addEventListener("click", () => {
+        currentImageItem = item;
         currentUrl = new URL(item.href, window.location.href).href;
         modalImg.src = item.href;
         modalImg.alt = item.name;
@@ -993,6 +1214,25 @@
       });
       return card;
     }
+
+    deleteImageBtn.addEventListener("click", async () => {
+      if (!currentImageItem) return;
+      const repoPath = currentImageItem.href.replace(/^\.\//, "");
+      const confirmed = confirm(`Delete "${repoPath}" from ${BRANCH}?`);
+      if (!confirmed) return;
+
+      deleteImageBtn.disabled = true;
+      try {
+        await deleteSingleFile(repoPath, `Delete ${repoPath}`);
+        dialog.close();
+        currentImageItem = null;
+        alert(`Deleted "${repoPath}". GitHub Actions will update the gallery shortly.`);
+      } catch (err) {
+        alert(`Delete failed: ${err.message}`);
+      } finally {
+        deleteImageBtn.disabled = false;
+      }
+    });
 
     function updatePager() {
       const total = filteredItems.length;
