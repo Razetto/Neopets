@@ -654,8 +654,7 @@
 
     let base64Content = "";
     if (typeof oldFile.content === "string" && oldFile.content.length > 0) {
-      base64Content = oldFile.content.replace(/
-/g, "");
+      base64Content = oldFile.content.replaceAll("\n", "");
     } else {
       const blobRes = await fetch(
         `${repoBaseUrl()}/git/blobs/${encodeURIComponent(oldFile.sha)}`,
@@ -666,8 +665,7 @@
         throw new Error(err.message || `Failed to read blob (${blobRes.status})`);
       }
       const blobData = await blobRes.json();
-      base64Content = (blobData.content || "").replace(/
-/g, "");
+      base64Content = (blobData.content || "").replaceAll("\n", "");
     }
 
     await commitFile(cleanNew, base64Content, message);
