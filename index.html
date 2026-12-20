@@ -115,6 +115,29 @@
     </div>
   </dialog>
 
+<div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+  <dialog id="action-dialog">
+    <form method="dialog" class="action-dialog-form" id="action-dialog-form">
+      <div class="modal-head">
+        <span id="action-dialog-title">Confirm</span>
+        <button type="button" id="action-dialog-close" aria-label="Close">Close</button>
+      </div>
+      <div class="modal-body action-dialog-body">
+        <p class="action-dialog-message" id="action-dialog-message"></p>
+        <label class="field-label" id="action-dialog-label" for="action-dialog-input">
+          <span id="action-dialog-label-text">Value</span>
+          <input id="action-dialog-input" type="text" class="search field-input">
+        </label>
+        <div class="check-result action-dialog-error" id="action-dialog-error"></div>
+        <div class="modal-footer-actions">
+          <button type="button" id="action-dialog-cancel">Cancel</button>
+          <button type="submit" class="action-btn primary" id="action-dialog-confirm">Confirm</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+  
   <script type="module" src="./gallery.js"></script>
 </body>
 </html>
