@@ -45,6 +45,19 @@ const newFolderBtn = document.getElementById("open-new-folder");
 const uploadBtn = document.getElementById("open-upload");
 const fileInput = document.getElementById("file-input");
 
+const toastContainer = document.getElementById("toast-container");
+const actionDialog = document.getElementById("action-dialog");
+const actionDialogForm = document.getElementById("action-dialog-form");
+const actionDialogTitle = document.getElementById("action-dialog-title");
+const actionDialogClose = document.getElementById("action-dialog-close");
+const actionDialogMessage = document.getElementById("action-dialog-message");
+const actionDialogLabel = document.getElementById("action-dialog-label");
+const actionDialogLabelText = document.getElementById("action-dialog-label-text");
+const actionDialogInput = document.getElementById("action-dialog-input");
+const actionDialogError = document.getElementById("action-dialog-error");
+const actionDialogCancel = document.getElementById("action-dialog-cancel");
+const actionDialogConfirm = document.getElementById("action-dialog-confirm");
+
 let IMAGES = [];
 let FOLDERS = ["."];
 let PAGE_SIZE = 48;
@@ -56,6 +69,132 @@ let currentUrl = "";
 let currentImageItem = null;
 let latestRun = null;
 let workflowPollTimer = null;
+
+function showToast(message, variant = "info", durationMs = 4500) {
+  if (!toastContainer) return;
+  const toast = document.createElement("div");
+  toast.className = `toast ${variant}`;
+  toast.setAttribute("role", variant === "error" ? "alert" : "status");
+
+  const text = document.createElement("span");
+  text.textContent = message;
+
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "toast-close";
+  close.setAttribute("aria-label", "Dismiss notification");
+  close.textContent = "×";
+
+  const remove = () => toast.remove();
+  close.addEventListener("click", remove);
+
+  toast.append(text, close);
+  toastContainer.appendChild(toast);
+
+  if (durationMs > 0) {
+    setTimeout(remove, durationMs);
+  }
+}
+
+function openActionDialog({
+  title,
+  message = "",
+  withInput = false,
+  label = "",
+  placeholder = "",
+  initialValue = "",
+  confirmLabel = "Confirm",
+  danger = false,
+  validate = null
+}) {
+  if (!actionDialog || typeof actionDialog.showModal !== "function") {
+    return Promise.resolve(null);
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (actionDialog.open) actionDialog.close();
+      resolve(value);
+    };
+
+    actionDialogTitle.textContent = title;
+    actionDialogMessage.textContent = message;
+    actionDialogMessage.style.display = message ? "block" : "none";
+
+    actionDialogLabel.style.display = withInput ? "flex" : "none";
+    actionDialogLabelText.textContent = label;
+    actionDialogInput.placeholder = placeholder;
+    actionDialogInput.value = initialValue;
+
+    actionDialogError.textContent = "";
+    actionDialogError.style.color = "#fca5a5";
+
+    actionDialogConfirm.textContent = confirmLabel;
+    actionDialogConfirm.classList.toggle("danger-btn", Boolean(danger));
+    actionDialogConfirm.classList.toggle("primary", !danger);
+
+    const onSubmit = (e) => {
+      e.preventDefault();
+      if (!withInput) {
+        finish(true);
+        return;
+      }
+      const rawValue = actionDialogInput.value;
+      if (typeof validate === "function") {
+        const validationError = validate(rawValue);
+        if (validationError) {
+          actionDialogError.textContent = validationError;
+          actionDialogInput.focus();
+          return;
+        }
+      }
+      finish(rawValue);
+    };
+
+    const onCancel = () => finish(withInput ? null : false);
+    const onDialogCancel = (e) => {
+      e.preventDefault();
+      onCancel();
+    };
+    const onBackdropClick = (e) => {
+      if (e.target === actionDialog) onCancel();
+    };
+
+    function cleanup() {
+      actionDialogForm.removeEventListener("submit", onSubmit);
+      actionDialogCancel.removeEventListener("click", onCancel);
+      actionDialogClose.removeEventListener("click", onCancel);
+      actionDialog.removeEventListener("cancel", onDialogCancel);
+      actionDialog.removeEventListener("click", onBackdropClick);
+    }
+
+    actionDialogForm.addEventListener("submit", onSubmit);
+    actionDialogCancel.addEventListener("click", onCancel);
+    actionDialogClose.addEventListener("click", onCancel);
+    actionDialog.addEventListener("cancel", onDialogCancel);
+    actionDialog.addEventListener("click", onBackdropClick);
+
+    actionDialog.showModal();
+    if (withInput) {
+      actionDialogInput.focus();
+      actionDialogInput.select();
+    } else {
+      actionDialogConfirm.focus();
+    }
+  });
+}
+
+function requestInput(options) {
+  return openActionDialog({ ...options, withInput: true });
+}
+
+function requestConfirm(options) {
+  return openActionDialog({ ...options, withInput: false });
+}
 
 function inferRepoFromUrl() {
   const hostParts = window.location.hostname.split(".");
@@ -272,7 +411,7 @@ async function rerunLatestWorkflow() {
   if (!latestRun || !latestRun.id) {
     await fetchLatestWorkflowRun(true);
     if (!latestRun || !latestRun.id) {
-      alert("No workflow run available to re-run.");
+      showToast("No workflow run available to re-run.", "error");
       return;
     }
   }
@@ -302,7 +441,7 @@ async function rerunLatestWorkflow() {
     setTimeout(() => fetchLatestWorkflowRun(false), 1200);
     ensureWorkflowPolling(true);
   } catch (err) {
-    alert(`Re-run failed: ${err.message}`);
+    showToast(`Re-run failed: ${err.message}`, "error");
     rerunWorkflowBtn.disabled = false;
     rerunWorkflowBtn.textContent = "Re-run";
   }
@@ -851,7 +990,12 @@ async function renameFolderRecursive(oldFolderPath, newFolderPath, message) {
 }
 
 newFolderBtn.addEventListener("click", async () => {
-  const rawName = prompt("New folder name (e.g. events/2026):");
+  const rawName = await requestInput({
+    title: "New Folder",
+    label: "Folder path",
+    placeholder: "e.g. events/2026",
+    confirmLabel: "Create"
+  });
   if (!rawName) return;
   const folderName = rawName.trim().replace(/^\/+|\/+$/g, "");
   if (!folderName) return;
@@ -859,16 +1003,21 @@ newFolderBtn.addEventListener("click", async () => {
   try {
     await commitFile(`${folderName}/.gitkeep`, "", `Create folder ${folderName}`);
     notifyWorkflowStarted();
-    alert(`Created folder "${folderName}". GitHub Actions will rebuild the gallery shortly.`);
+    showToast(`Created folder "${folderName}". GitHub Actions will rebuild the gallery shortly.`, "success");
   } catch (err) {
-    alert(`Error: ${err.message}`);
+    showToast(`Error: ${err.message}`, "error");
   }
 });
 
 renameFolderBtn.addEventListener("click", async () => {
   if (!activeFolder || activeFolder === "ALL" || activeFolder === ".") return;
   const folderToRename = activeFolder;
-  const rawNewName = prompt(`Rename folder "${folderToRename}" to:`, folderToRename);
+  const rawNewName = await requestInput({
+    title: "Rename Folder",
+    label: `New name for "${folderToRename}"`,
+    initialValue: folderToRename,
+    confirmLabel: "Rename"
+  });
   if (!rawNewName) return;
   const newFolderName = rawNewName.trim().replace(/^\/+|\/+$/g, "");
   if (!newFolderName || newFolderName === folderToRename) return;
@@ -883,9 +1032,12 @@ renameFolderBtn.addEventListener("click", async () => {
     activeFolder = newFolderName;
     syncFolderActionButtons();
     notifyWorkflowStarted();
-    alert(`Renamed "${folderToRename}" to "${newFolderName}" (${movedCount} file(s)). GitHub Actions will update the gallery shortly.`);
+    showToast(
+      `Renamed "${folderToRename}" to "${newFolderName}" (${movedCount} file(s)). GitHub Actions will update the gallery shortly.`,
+      "success"
+    );
   } catch (err) {
-    alert(`Folder rename failed: ${err.message}`);
+    showToast(`Folder rename failed: ${err.message}`, "error");
   } finally {
     renameFolderBtn.disabled = false;
   }
@@ -895,9 +1047,12 @@ deleteFolderBtn.addEventListener("click", async () => {
   if (!activeFolder || activeFolder === "ALL" || activeFolder === ".") return;
   const folderToDelete = activeFolder;
   const matchingCount = IMAGES.filter(img => img.folder === folderToDelete).length;
-  const confirmed = confirm(
-    `Delete folder "${folderToDelete}" and all files inside it${matchingCount ? ` (${matchingCount} image(s) shown in gallery)` : ""}?`
-  );
+  const confirmed = await requestConfirm({
+    title: "Delete Folder",
+    message: `Delete folder "${folderToDelete}" and all files inside it${matchingCount ? ` (${matchingCount} image(s) shown in gallery)` : ""}?`,
+    confirmLabel: "Delete",
+    danger: true
+  });
   if (!confirmed) return;
 
   deleteFolderBtn.disabled = true;
@@ -909,9 +1064,9 @@ deleteFolderBtn.addEventListener("click", async () => {
     activeFolder = "ALL";
     syncFolderActionButtons();
     notifyWorkflowStarted();
-    alert(`Deleted ${deletedCount} file(s) in "${folderToDelete}". GitHub Actions will update the gallery shortly.`);
+    showToast(`Deleted ${deletedCount} file(s) in "${folderToDelete}". GitHub Actions will update the gallery shortly.`, "success");
   } catch (err) {
-    alert(`Folder delete failed: ${err.message}`);
+    showToast(`Folder delete failed: ${err.message}`, "error");
   } finally {
     deleteFolderBtn.disabled = false;
   }
@@ -931,10 +1086,17 @@ fileInput.addEventListener("change", async () => {
   fileInput.value = "";
   if (!files.length) return;
 
-  const targetFolder = (activeFolder && activeFolder !== "ALL" && activeFolder !== ".")
-    ? activeFolder
-    : prompt("Upload to folder (leave blank for root):", "");
-  if (targetFolder === null) return;
+  let targetFolder = activeFolder;
+  if (!targetFolder || targetFolder === "ALL" || targetFolder === ".") {
+    const chosen = await requestInput({
+      title: "Upload Destination",
+      label: "Target folder (leave blank for root)",
+      placeholder: "e.g. events/2026",
+      confirmLabel: "Upload"
+    });
+    if (chosen === null) return;
+    targetFolder = chosen;
+  }
 
   const cleanFolder = targetFolder.trim().replace(/^\/+|\/+$/g, "");
 
@@ -946,9 +1108,9 @@ fileInput.addEventListener("change", async () => {
       await commitFile(destPath, b64, `Upload ${destPath}`);
     }
     notifyWorkflowStarted();
-    alert(`Uploaded ${files.length} file(s). GitHub Actions will update the gallery shortly.`);
+    showToast(`Uploaded ${files.length} file(s). GitHub Actions will update the gallery shortly.`, "success");
   } catch (err) {
-    alert(`Upload failed: ${err.message}`);
+    showToast(`Upload failed: ${err.message}`, "error");
   }
 });
 
@@ -1008,15 +1170,18 @@ renameImageBtn.addEventListener("click", async () => {
   const dotIdx = currentName.lastIndexOf(".");
   const oldExt = dotIdx > 0 ? currentName.slice(dotIdx) : "";
 
-  const rawNewName = prompt(`Rename "${currentName}" to:`, currentName);
+  const rawNewName = await requestInput({
+    title: "Rename Image",
+    label: `New file name for "${currentName}"`,
+    initialValue: currentName,
+    confirmLabel: "Rename",
+    validate: (val) => val.includes("/")
+      ? "Enter a file name without slashes to rename within the current folder."
+      : ""
+  });
   if (!rawNewName) return;
   let cleanNewName = rawNewName.trim().replace(/^\/+|\/+$/g, "");
   if (!cleanNewName) return;
-
-  if (cleanNewName.includes("/")) {
-    alert("Enter a file name without slashes to rename within the current folder.");
-    return;
-  }
 
   if (oldExt && !cleanNewName.includes(".")) {
     cleanNewName += oldExt;
@@ -1034,9 +1199,9 @@ renameImageBtn.addEventListener("click", async () => {
     dialog.close();
     currentImageItem = null;
     notifyWorkflowStarted();
-    alert(`Renamed "${oldRepoPath}" to "${newRepoPath}". GitHub Actions will update the gallery shortly.`);
+    showToast(`Renamed "${oldRepoPath}" to "${newRepoPath}". GitHub Actions will update the gallery shortly.`, "success");
   } catch (err) {
-    alert(`Rename failed: ${err.message}`);
+    showToast(`Rename failed: ${err.message}`, "error");
   } finally {
     renameImageBtn.disabled = false;
   }
@@ -1045,7 +1210,12 @@ renameImageBtn.addEventListener("click", async () => {
 deleteImageBtn.addEventListener("click", async () => {
   if (!currentImageItem) return;
   const repoPath = currentImageItem.href.replace(/^\.\//, "");
-  const confirmed = confirm(`Delete "${repoPath}" from ${BRANCH}?`);
+  const confirmed = await requestConfirm({
+    title: "Delete Image",
+    message: `Delete "${repoPath}" from ${BRANCH}?`,
+    confirmLabel: "Delete",
+    danger: true
+  });
   if (!confirmed) return;
 
   deleteImageBtn.disabled = true;
@@ -1054,9 +1224,9 @@ deleteImageBtn.addEventListener("click", async () => {
     dialog.close();
     currentImageItem = null;
     notifyWorkflowStarted();
-    alert(`Deleted "${repoPath}". GitHub Actions will update the gallery shortly.`);
+    showToast(`Deleted "${repoPath}". GitHub Actions will update the gallery shortly.`, "success");
   } catch (err) {
-    alert(`Delete failed: ${err.message}`);
+    showToast(`Delete failed: ${err.message}`, "error");
   } finally {
     deleteImageBtn.disabled = false;
   }
